@@ -1,0 +1,11 @@
+[project]
+name = "musica-worker-piano"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "piano-transcription-inference>=0.0.6",
+    "torch>=2.4.0,<2.8.0",
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "numpy<2.0",
+]

@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Runtime data & secrets
+.env
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Worker virtualenvs & downloaded weights
+workers/*/.venv/
+assets/soundfonts/*.sf2
+assets/weights/

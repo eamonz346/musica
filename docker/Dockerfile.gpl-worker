@@ -1,0 +1,41 @@
+# STRICTLY ISOLATED GPL/LGPL WORKER IMAGE
+# Contains FluidSynth (LGPL-2.1), MuseScore (GPL-3.0), LilyPond (GPL-3.0), jianpu-ly,
+# sfizz (BSD-2), and isolated pedalboard (GPL-3.0) VST3 renderer.
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    QT_QPA_PLATFORM=offscreen
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    python3-pip \
+    curl \
+    ca-certificates \
+    xvfb \
+    fluidsynth \
+    fluid-soundfont-gm \
+    musescore3 \
+    lilypond \
+    fonts-noto-cjk \
+    libsndfile1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+# Download MIT-licensed MuseScore_General.sf2 + Apache-2.0 jianpu-ly script
+RUN mkdir -p /opt/musica/soundfonts && \
+    curl -fL "https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf2" \
+      -o /opt/musica/soundfonts/MuseScore_General.sf2 || true && \
+    curl -fL "https://raw.githubusercontent.com/ssb22/jianpu-ly/master/jianpu-ly.py" \
+      -o /usr/local/bin/jianpu-ly && chmod +x /usr/local/bin/jianpu-ly
+
+WORKDIR /app
+COPY workers /app/workers
+
+RUN uv venv /opt/venvs/service && uv pip install --python /opt/venvs/service/bin/python fastapi uvicorn pydantic
+RUN uv venv /opt/venvs/gpl-synth && uv pip install --python /opt/venvs/gpl-synth/bin/python pedalboard mido soundfile numpy
+
+EXPOSE 8002
+CMD ["/opt/venvs/service/bin/uvicorn", "workers.gpl_service.server:app", "--host", "0.0.0.0", "--port", "8002"]

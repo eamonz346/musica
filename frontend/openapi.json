@@ -1,0 +1,3287 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Musica Orchestrator",
+    "description": "Open-source commercial-safe AI music transcription & hybrid remake pipeline",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/system/health": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_v1_system_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Health Api V1 System Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/capabilities": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Capabilities",
+        "operationId": "capabilities_api_v1_system_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SystemCapabilities"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/ai-providers": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Ai Providers",
+        "operationId": "get_ai_providers_api_v1_system_ai_providers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "$ref": "#/components/schemas/AIProviderPublicConfig"
+                  },
+                  "type": "object",
+                  "title": "Response Get Ai Providers Api V1 System Ai Providers Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/ai-providers/{provider}": {
+      "put": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Update Ai Provider",
+        "operationId": "update_ai_provider_api_v1_system_ai_providers__provider__put",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gemini",
+                "gpt63a"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIProviderUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIProviderPublicConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Clear Ai Provider",
+        "operationId": "clear_ai_provider_api_v1_system_ai_providers__provider__delete",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gemini",
+                "gpt63a"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIProviderPublicConfig"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/ai-providers/{provider}/smoke-test": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Smoke Test Ai Provider",
+        "operationId": "smoke_test_ai_provider_api_v1_system_ai_providers__provider__smoke_test_post",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "gemini",
+                "gpt63a"
+              ],
+              "type": "string",
+              "title": "Provider"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AIProviderSmokeTestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SmokeTestResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Create Job",
+        "operationId": "create_job_api_v1_jobs_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_create_job_api_v1_jobs_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "List Jobs",
+        "operationId": "list_jobs_api_v1_jobs_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/JobSummary"
+                  },
+                  "title": "Response List Jobs Api V1 Jobs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Get Job",
+        "operationId": "get_job_api_v1_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/events": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Stream Job Events",
+        "operationId": "stream_job_events_api_v1_jobs__job_id__events_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Cancel Job",
+        "operationId": "cancel_job_api_v1_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Retry Job",
+        "operationId": "retry_job_api_v1_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "from_stage",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 7,
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "From Stage"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/remake": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Trigger Remake",
+        "operationId": "trigger_remake_api_v1_jobs__job_id__remake_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemakeOverrideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/review": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Get Review Package",
+        "operationId": "get_review_package_api_v1_jobs__job_id__review_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPackage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/review/submit": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Submit Human Review",
+        "operationId": "submit_human_review_api_v1_jobs__job_id__review_submit_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HumanReviewSubmission"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/score/re-engrave": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Re Engrave Score",
+        "operationId": "re_engrave_score_api_v1_jobs__job_id__score_re_engrave_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReEngraveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPackage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/score/open-musescore": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Open In Musescore",
+        "operationId": "open_in_musescore_api_v1_jobs__job_id__score_open_musescore_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Open In Musescore Api V1 Jobs  Job Id  Score Open Musescore Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/score/import-score": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Import External Score",
+        "operationId": "import_external_score_api_v1_jobs__job_id__score_import_score_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_external_score_api_v1_jobs__job_id__score_import_score_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewPackage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/artifacts/{relpath}": {
+      "get": {
+        "tags": [
+          "artifacts"
+        ],
+        "summary": "Get Artifact",
+        "operationId": "get_artifact_api_v1_jobs__job_id__artifacts__relpath__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "relpath",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Relpath"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AIProviderPublicConfig": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "gpt63a"
+            ],
+            "title": "Provider"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url",
+            "default": ""
+          },
+          "has_api_key": {
+            "type": "boolean",
+            "title": "Has Api Key",
+            "default": false
+          },
+          "api_key_masked": {
+            "type": "string",
+            "title": "Api Key Masked",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": ""
+          },
+          "api_protocol": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "gemini_native",
+              "openai_compatible"
+            ],
+            "title": "Api Protocol",
+            "default": "auto"
+          },
+          "available_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Models"
+          },
+          "configured": {
+            "type": "boolean",
+            "title": "Configured",
+            "default": false
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "db",
+              "env",
+              "none"
+            ],
+            "title": "Source",
+            "default": "none"
+          },
+          "last_smoke_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmokeTestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider"
+        ],
+        "title": "AIProviderPublicConfig",
+        "description": "Public view of an AI provider configuration (API key is always masked)."
+      },
+      "AIProviderSmokeTestRequest": {
+        "properties": {
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "copy_api_key_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "gpt63a"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Api Key From"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "api_protocol": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "gemini_native",
+              "openai_compatible"
+            ],
+            "title": "Api Protocol",
+            "default": "auto"
+          }
+        },
+        "type": "object",
+        "required": [
+          "base_url"
+        ],
+        "title": "AIProviderSmokeTestRequest",
+        "description": "Payload to run a live smoke test before the user picks a model."
+      },
+      "AIProviderUpdateRequest": {
+        "properties": {
+          "base_url": {
+            "type": "string",
+            "title": "Base Url",
+            "default": ""
+          },
+          "api_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Key"
+          },
+          "copy_api_key_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "gpt63a"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copy Api Key From"
+          },
+          "clear_api_key": {
+            "type": "boolean",
+            "title": "Clear Api Key",
+            "default": false
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": ""
+          },
+          "api_protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "gemini_native",
+                  "openai_compatible"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Protocol"
+          },
+          "available_models": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Available Models"
+          },
+          "last_smoke_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SmokeTestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "AIProviderUpdateRequest",
+        "description": "Payload to save or update an AI provider's base_url, api_key, and selected model."
+      },
+      "AIReviewReport": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "gpt63a"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Round"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ReviewVerdict"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "default": 0.85
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "flagged_measures": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Flagged Measures"
+          },
+          "suggested_patch": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScorePatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "raw_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "round",
+          "verdict",
+          "summary"
+        ],
+        "title": "AIReviewReport"
+      },
+      "AdapterHealth": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "stage": {
+            "type": "integer",
+            "title": "Stage"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "license_spdx": {
+            "type": "string",
+            "title": "License Spdx"
+          },
+          "isolation_mode": {
+            "$ref": "#/components/schemas/IsolationMode"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "stage",
+          "available",
+          "license_spdx",
+          "isolation_mode"
+        ],
+        "title": "AdapterHealth"
+      },
+      "AddNoteOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "add_note",
+            "title": "Op",
+            "default": "add_note"
+          },
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "start_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Sec"
+          },
+          "duration_sec": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Sec"
+          },
+          "pitch_midi": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Pitch Midi"
+          },
+          "velocity": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 1.0,
+            "title": "Velocity",
+            "default": 80
+          },
+          "is_drum": {
+            "type": "boolean",
+            "title": "Is Drum",
+            "default": false
+          },
+          "lyric": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lyric"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "start_sec",
+          "duration_sec",
+          "pitch_midi"
+        ],
+        "title": "AddNoteOp"
+      },
+      "Body_create_job_api_v1_jobs_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "config_json": {
+            "type": "string",
+            "title": "Config Json",
+            "default": "{}"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_create_job_api_v1_jobs_post"
+      },
+      "Body_import_external_score_api_v1_jobs__job_id__score_import_score_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_external_score_api_v1_jobs__job_id__score_import_score_post"
+      },
+      "ChordEntry": {
+        "properties": {
+          "measure": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Measure"
+          },
+          "beat": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Beat"
+          },
+          "symbol": {
+            "type": "string",
+            "maxLength": 24,
+            "title": "Symbol"
+          }
+        },
+        "type": "object",
+        "required": [
+          "measure",
+          "beat",
+          "symbol"
+        ],
+        "title": "ChordEntry",
+        "description": "Detected or edited harmony chord symbol positioned on a measure/beat."
+      },
+      "DeleteNoteOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "delete_note",
+            "title": "Op",
+            "default": "delete_note"
+          },
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "note_id": {
+            "type": "string",
+            "title": "Note Id"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "note_id"
+        ],
+        "title": "DeleteNoteOp"
+      },
+      "EngravingProfile": {
+        "type": "string",
+        "enum": [
+          "clean",
+          "detailed"
+        ],
+        "title": "EngravingProfile",
+        "description": "Switchable notation detail level: clean publication Lead Sheet vs detailed transcription."
+      },
+      "ExportFormat": {
+        "type": "string",
+        "enum": [
+          "musicxml",
+          "midi",
+          "pdf",
+          "svg",
+          "mscz",
+          "jianpu_pdf",
+          "jianpu_svg"
+        ],
+        "title": "ExportFormat"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "HumanReviewSubmission": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "PASS",
+              "PATCH"
+            ],
+            "title": "Action"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/UpdateNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/AddNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTempoOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetKeySignatureOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTimeSignatureOp"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "add_note": "#/components/schemas/AddNoteOp",
+                  "delete_note": "#/components/schemas/DeleteNoteOp",
+                  "set_key_signature": "#/components/schemas/SetKeySignatureOp",
+                  "set_tempo": "#/components/schemas/SetTempoOp",
+                  "set_time_signature": "#/components/schemas/SetTimeSignatureOp",
+                  "update_note": "#/components/schemas/UpdateNoteOp"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Operations"
+          },
+          "apply_ai_suggestions": {
+            "type": "boolean",
+            "title": "Apply Ai Suggestions",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "HumanReviewSubmission",
+        "description": "Payload submitted from the Web Human Review Workbench."
+      },
+      "IsolationMode": {
+        "type": "string",
+        "enum": [
+          "in_process",
+          "cli_subprocess",
+          "isolated_venv",
+          "remote_http_worker",
+          "remote_api"
+        ],
+        "title": "IsolationMode"
+      },
+      "JobConfig": {
+        "properties": {
+          "separation_model": {
+            "$ref": "#/components/schemas/SeparationModel",
+            "default": "htdemucs"
+          },
+          "multitrack_engine": {
+            "$ref": "#/components/schemas/MultiTrackEngine",
+            "default": "mr_mt3"
+          },
+          "review_policy": {
+            "$ref": "#/components/schemas/ReviewPolicy",
+            "default": "human_only"
+          },
+          "on_max_retry_exhausted": {
+            "$ref": "#/components/schemas/MaxRetryExhaustedAction",
+            "default": "fallback_to_human"
+          },
+          "max_retry": {
+            "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Max Retry",
+            "default": 2
+          },
+          "export_formats": {
+            "items": {
+              "$ref": "#/components/schemas/ExportFormat"
+            },
+            "type": "array",
+            "title": "Export Formats"
+          },
+          "engraving_profile": {
+            "$ref": "#/components/schemas/EngravingProfile",
+            "default": "clean"
+          },
+          "lyrics": {
+            "$ref": "#/components/schemas/LyricsConfig"
+          },
+          "remake": {
+            "$ref": "#/components/schemas/RemakeConfig"
+          }
+        },
+        "type": "object",
+        "title": "JobConfig",
+        "description": "Immutable job configuration validated at job creation time."
+      },
+      "JobManifest": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "current_stage": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 0.0,
+            "title": "Current Stage",
+            "default": 0
+          },
+          "progress": {
+            "type": "number",
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Progress",
+            "default": 0.0
+          },
+          "retry_round": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Retry Round",
+            "default": 0
+          },
+          "config": {
+            "$ref": "#/components/schemas/JobConfig"
+          },
+          "stages": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StageRecord"
+            },
+            "type": "object",
+            "title": "Stages"
+          },
+          "ai_reports": {
+            "items": {
+              "$ref": "#/components/schemas/AIReviewReport"
+            },
+            "type": "array",
+            "title": "Ai Reports"
+          },
+          "remake_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackRemakePlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exports": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Exports"
+          },
+          "remake_output_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remake Output Relpath"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "filename",
+          "status",
+          "config"
+        ],
+        "title": "JobManifest",
+        "description": "Complete job state persisted both in SQLite and manifest.json."
+      },
+      "JobStatus": {
+        "type": "string",
+        "enum": [
+          "QUEUED",
+          "PREPROCESSING",
+          "SEPARATING",
+          "TRANSCRIBING",
+          "POST_PROCESSING",
+          "REVIEW_AI",
+          "REVIEW_HUMAN_PENDING",
+          "PATCHING",
+          "EXPORT_AND_REMAKE",
+          "REMAKING",
+          "COMPLETED",
+          "FAILED",
+          "CANCELLED"
+        ],
+        "title": "JobStatus"
+      },
+      "JobSummary": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "status": {
+            "$ref": "#/components/schemas/JobStatus"
+          },
+          "current_stage": {
+            "type": "integer",
+            "title": "Current Stage"
+          },
+          "progress": {
+            "type": "number",
+            "title": "Progress"
+          },
+          "retry_round": {
+            "type": "integer",
+            "title": "Retry Round"
+          },
+          "review_policy": {
+            "$ref": "#/components/schemas/ReviewPolicy"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "filename",
+          "status",
+          "current_stage",
+          "progress",
+          "retry_round",
+          "review_policy",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "JobSummary"
+      },
+      "LyricsAlignmentSummary": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "asr_only",
+              "hybrid_ref",
+              "lrc_fallback",
+              "none"
+            ],
+            "title": "Mode",
+            "default": "none"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "asr_token_count": {
+            "type": "integer",
+            "title": "Asr Token Count",
+            "default": 0
+          },
+          "aligned_note_count": {
+            "type": "integer",
+            "title": "Aligned Note Count",
+            "default": 0
+          },
+          "reference_provided": {
+            "type": "boolean",
+            "title": "Reference Provided",
+            "default": false
+          },
+          "reference_matched_count": {
+            "type": "integer",
+            "title": "Reference Matched Count",
+            "default": 0
+          },
+          "reference_match_ratio": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Reference Match Ratio",
+            "default": 0.0
+          },
+          "preview_text": {
+            "type": "string",
+            "title": "Preview Text",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "LyricsAlignmentSummary",
+        "description": "Diagnostics for hybrid ASR + soft-reference lyrics alignment."
+      },
+      "LyricsConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "reference_lyrics": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Lyrics"
+          }
+        },
+        "type": "object",
+        "title": "LyricsConfig",
+        "description": "Hybrid lyrics recognition & soft-reference alignment configuration."
+      },
+      "MaxRetryExhaustedAction": {
+        "type": "string",
+        "enum": [
+          "fallback_to_human",
+          "force_pass_with_warning"
+        ],
+        "title": "MaxRetryExhaustedAction"
+      },
+      "MultiTrackEngine": {
+        "type": "string",
+        "enum": [
+          "mr_mt3",
+          "omnizart"
+        ],
+        "title": "MultiTrackEngine"
+      },
+      "NoteEntry": {
+        "properties": {
+          "note_id": {
+            "type": "string",
+            "title": "Note Id"
+          },
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "measure": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Measure"
+          },
+          "beat": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Beat"
+          },
+          "start_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Sec"
+          },
+          "duration_sec": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Duration Sec"
+          },
+          "pitch_midi": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Pitch Midi"
+          },
+          "velocity": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 1.0,
+            "title": "Velocity",
+            "default": 80
+          },
+          "is_drum": {
+            "type": "boolean",
+            "title": "Is Drum",
+            "default": false
+          },
+          "lyric": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lyric"
+          }
+        },
+        "type": "object",
+        "required": [
+          "note_id",
+          "track_id",
+          "measure",
+          "beat",
+          "start_sec",
+          "duration_sec",
+          "pitch_midi"
+        ],
+        "title": "NoteEntry",
+        "description": "Deterministic indexed note entry exported alongside score_draft.musicxml."
+      },
+      "NoteIndex": {
+        "properties": {
+          "round": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Round"
+          },
+          "bpm": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Bpm"
+          },
+          "time_signature": {
+            "type": "string",
+            "title": "Time Signature",
+            "default": "4/4"
+          },
+          "key_fifths": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": -7.0,
+            "title": "Key Fifths",
+            "default": 0
+          },
+          "key_mode": {
+            "type": "string",
+            "enum": [
+              "major",
+              "minor"
+            ],
+            "title": "Key Mode",
+            "default": "major"
+          },
+          "engraving_profile": {
+            "type": "string",
+            "enum": [
+              "clean",
+              "detailed"
+            ],
+            "title": "Engraving Profile",
+            "default": "clean"
+          },
+          "duration_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Duration Sec"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackIndexInfo"
+            },
+            "type": "array",
+            "title": "Tracks"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/NoteEntry"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "chords": {
+            "items": {
+              "$ref": "#/components/schemas/ChordEntry"
+            },
+            "type": "array",
+            "title": "Chords"
+          }
+        },
+        "type": "object",
+        "required": [
+          "round",
+          "bpm",
+          "duration_sec"
+        ],
+        "title": "NoteIndex",
+        "description": "Lightweight score representation for Piano Roll UI, Jianpu preview, and AI symbolic audit."
+      },
+      "PhraseSlice": {
+        "properties": {
+          "slice_id": {
+            "type": "string",
+            "title": "Slice Id"
+          },
+          "start_sec": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start Sec"
+          },
+          "end_sec": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "End Sec"
+          },
+          "audio_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Relpath"
+          }
+        },
+        "type": "object",
+        "required": [
+          "slice_id",
+          "start_sec",
+          "end_sec"
+        ],
+        "title": "PhraseSlice"
+      },
+      "ReEngraveRequest": {
+        "properties": {
+          "engraving_profile": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "clean",
+                  "detailed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engraving Profile"
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/UpdateNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/AddNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTempoOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetKeySignatureOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTimeSignatureOp"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "add_note": "#/components/schemas/AddNoteOp",
+                  "delete_note": "#/components/schemas/DeleteNoteOp",
+                  "set_key_signature": "#/components/schemas/SetKeySignatureOp",
+                  "set_tempo": "#/components/schemas/SetTempoOp",
+                  "set_time_signature": "#/components/schemas/SetTimeSignatureOp",
+                  "update_note": "#/components/schemas/UpdateNoteOp"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Operations"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "ReEngraveRequest",
+        "description": "Fast in-place score re-engraving (profile switch, lyric batch edits, tempo/key tweaks)."
+      },
+      "RemakeConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/RemakeOutputFormat",
+            "default": "flac"
+          },
+          "target_lufs": {
+            "type": "number",
+            "maximum": -6.0,
+            "minimum": -24.0,
+            "title": "Target Lufs",
+            "default": -14.0
+          },
+          "confidence_threshold": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence Threshold",
+            "default": 0.65
+          },
+          "force_fallback_tracks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Force Fallback Tracks"
+          },
+          "soundfont_id": {
+            "type": "string",
+            "title": "Soundfont Id",
+            "default": "musescore_general"
+          }
+        },
+        "type": "object",
+        "title": "RemakeConfig"
+      },
+      "RemakeOutputFormat": {
+        "type": "string",
+        "enum": [
+          "wav",
+          "flac",
+          "mp3"
+        ],
+        "title": "RemakeOutputFormat"
+      },
+      "RemakeOverrideRequest": {
+        "properties": {
+          "output_format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemakeOutputFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_lufs": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": -6.0,
+                "minimum": -24.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Lufs"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackOverride"
+            },
+            "type": "array",
+            "title": "Tracks"
+          }
+        },
+        "type": "object",
+        "title": "RemakeOverrideRequest",
+        "description": "Fast Stage 7 re-mix payload allowing per-track routing/gain/EQ overrides."
+      },
+      "ReviewPackage": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Round"
+          },
+          "max_retry": {
+            "type": "integer",
+            "title": "Max Retry",
+            "default": 2
+          },
+          "review_policy": {
+            "$ref": "#/components/schemas/ReviewPolicy"
+          },
+          "musicxml_relpath": {
+            "type": "string",
+            "title": "Musicxml Relpath"
+          },
+          "midi_relpath": {
+            "type": "string",
+            "title": "Midi Relpath"
+          },
+          "piano_roll_relpath": {
+            "type": "string",
+            "title": "Piano Roll Relpath"
+          },
+          "normalized_audio_relpath": {
+            "type": "string",
+            "title": "Normalized Audio Relpath"
+          },
+          "stem_relpaths": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Stem Relpaths"
+          },
+          "slices": {
+            "items": {
+              "$ref": "#/components/schemas/PhraseSlice"
+            },
+            "type": "array",
+            "title": "Slices"
+          },
+          "note_index": {
+            "$ref": "#/components/schemas/NoteIndex"
+          },
+          "lyrics_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LyricsAlignmentSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "score_renders": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScoreRenderArtifacts"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ai_report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AIReviewReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "round",
+          "review_policy",
+          "musicxml_relpath",
+          "midi_relpath",
+          "piano_roll_relpath",
+          "normalized_audio_relpath",
+          "note_index"
+        ],
+        "title": "ReviewPackage"
+      },
+      "ReviewPolicy": {
+        "type": "string",
+        "enum": [
+          "ai_gemini_only",
+          "ai_gpt63a_only",
+          "human_only",
+          "gemini_then_human",
+          "gpt63a_then_human"
+        ],
+        "title": "ReviewPolicy",
+        "description": "Strictly 5 legal review policies; dual-AI parallel execution is impossible by design."
+      },
+      "ReviewVerdict": {
+        "type": "string",
+        "enum": [
+          "PASS",
+          "FAIL"
+        ],
+        "title": "ReviewVerdict"
+      },
+      "ScorePatch": {
+        "properties": {
+          "schema_version": {
+            "type": "string",
+            "title": "Schema Version",
+            "default": "1.0"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai_gemini",
+              "ai_gpt63a",
+              "human"
+            ],
+            "title": "Source"
+          },
+          "round": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Round"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/ReviewVerdict"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "flagged_measures": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Flagged Measures"
+          },
+          "operations": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/UpdateNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/DeleteNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/AddNoteOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTempoOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetKeySignatureOp"
+                },
+                {
+                  "$ref": "#/components/schemas/SetTimeSignatureOp"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "op",
+                "mapping": {
+                  "add_note": "#/components/schemas/AddNoteOp",
+                  "delete_note": "#/components/schemas/DeleteNoteOp",
+                  "set_key_signature": "#/components/schemas/SetKeySignatureOp",
+                  "set_tempo": "#/components/schemas/SetTempoOp",
+                  "set_time_signature": "#/components/schemas/SetTimeSignatureOp",
+                  "update_note": "#/components/schemas/UpdateNoteOp"
+                }
+              }
+            },
+            "type": "array",
+            "title": "Operations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "round",
+          "verdict"
+        ],
+        "title": "ScorePatch",
+        "description": "Structured semantic patch safely applied by Stage 4 music21 re-quantization."
+      },
+      "ScoreRenderArtifacts": {
+        "properties": {
+          "engraving_profile": {
+            "$ref": "#/components/schemas/EngravingProfile",
+            "default": "clean"
+          },
+          "leadsheet_ly_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Leadsheet Ly Relpath"
+          },
+          "leadsheet_svgs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Leadsheet Svgs"
+          },
+          "full_staff_ly_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Staff Ly Relpath"
+          },
+          "full_staff_svgs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Full Staff Svgs"
+          },
+          "jianpu_txt_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jianpu Txt Relpath"
+          },
+          "jianpu_ly_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jianpu Ly Relpath"
+          },
+          "jianpu_svgs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Jianpu Svgs"
+          },
+          "mscz_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mscz Relpath"
+          },
+          "musescore_available": {
+            "type": "boolean",
+            "title": "Musescore Available",
+            "default": false
+          },
+          "lilypond_available": {
+            "type": "boolean",
+            "title": "Lilypond Available",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ScoreRenderArtifacts",
+        "description": "Engraved SVG/source artifacts produced by LilyPond & MuseScore for instant Studio preview."
+      },
+      "SeparationModel": {
+        "type": "string",
+        "enum": [
+          "htdemucs",
+          "htdemucs_6s"
+        ],
+        "title": "SeparationModel"
+      },
+      "SetKeySignatureOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_key_signature",
+            "title": "Op",
+            "default": "set_key_signature"
+          },
+          "fifths": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": -7.0,
+            "title": "Fifths"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "major",
+              "minor"
+            ],
+            "title": "Mode",
+            "default": "major"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "fifths"
+        ],
+        "title": "SetKeySignatureOp"
+      },
+      "SetTempoOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_tempo",
+            "title": "Op",
+            "default": "set_tempo"
+          },
+          "bpm": {
+            "type": "number",
+            "maximum": 300.0,
+            "minimum": 20.0,
+            "title": "Bpm"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "bpm"
+        ],
+        "title": "SetTempoOp"
+      },
+      "SetTimeSignatureOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "set_time_signature",
+            "title": "Op",
+            "default": "set_time_signature"
+          },
+          "numerator": {
+            "type": "integer",
+            "maximum": 16.0,
+            "minimum": 1.0,
+            "title": "Numerator"
+          },
+          "denominator": {
+            "type": "integer",
+            "enum": [
+              2,
+              4,
+              8,
+              16
+            ],
+            "title": "Denominator",
+            "default": 4
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "numerator"
+        ],
+        "title": "SetTimeSignatureOp"
+      },
+      "SmokeTestResult": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "gpt63a"
+            ],
+            "title": "Provider"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "models_discovered": {
+            "type": "boolean",
+            "title": "Models Discovered",
+            "default": false
+          },
+          "protocol_used": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini_native",
+                  "openai_compatible"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protocol Used"
+          },
+          "base_url": {
+            "type": "string",
+            "title": "Base Url"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "tested_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tested Model"
+          },
+          "reply_preview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Preview"
+          },
+          "available_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Models"
+          },
+          "recommended_models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Recommended Models"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "tested_at": {
+            "type": "string",
+            "title": "Tested At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "ok",
+          "base_url"
+        ],
+        "title": "SmokeTestResult",
+        "description": "Result of an AI provider connectivity + model discovery + inference smoke test."
+      },
+      "StageRecord": {
+        "properties": {
+          "stage": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Stage"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "pending"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "duration_sec": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Sec"
+          },
+          "artifacts": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Artifacts"
+          },
+          "metrics": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metrics"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "stage",
+          "name"
+        ],
+        "title": "StageRecord"
+      },
+      "SynthBackend": {
+        "type": "string",
+        "enum": [
+          "sfizz",
+          "surge_xt",
+          "dexed"
+        ],
+        "title": "SynthBackend"
+      },
+      "SystemCapabilities": {
+        "properties": {
+          "gpu_available": {
+            "type": "boolean",
+            "title": "Gpu Available"
+          },
+          "gpu_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gpu Name"
+          },
+          "ai_providers": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "type": "object",
+            "title": "Ai Providers"
+          },
+          "ai_provider_models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Ai Provider Models"
+          },
+          "available_soundfonts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Available Soundfonts"
+          },
+          "adapters": {
+            "items": {
+              "$ref": "#/components/schemas/AdapterHealth"
+            },
+            "type": "array",
+            "title": "Adapters"
+          }
+        },
+        "type": "object",
+        "required": [
+          "gpu_available"
+        ],
+        "title": "SystemCapabilities"
+      },
+      "TrackIndexInfo": {
+        "properties": {
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "gm_program": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Gm Program",
+            "default": 0
+          },
+          "is_drum": {
+            "type": "boolean",
+            "title": "Is Drum",
+            "default": false
+          },
+          "note_count": {
+            "type": "integer",
+            "title": "Note Count",
+            "default": 0
+          },
+          "avg_confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Avg Confidence",
+            "default": 0.8
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "name"
+        ],
+        "title": "TrackIndexInfo"
+      },
+      "TrackOverride": {
+        "properties": {
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "route": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackRoute"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gm_program": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 127.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gm Program"
+          },
+          "synth_backend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SynthBackend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gain_db": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 12.0,
+                "minimum": -24.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain Db"
+          },
+          "eq_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eq Preset"
+          },
+          "muted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id"
+        ],
+        "title": "TrackOverride"
+      },
+      "TrackRemakeEntry": {
+        "properties": {
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "route": {
+            "$ref": "#/components/schemas/TrackRoute"
+          },
+          "confidence": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "default": 0.8
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "gm_program": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Gm Program",
+            "default": 0
+          },
+          "is_drum": {
+            "type": "boolean",
+            "title": "Is Drum",
+            "default": false
+          },
+          "soundfont_id": {
+            "type": "string",
+            "title": "Soundfont Id",
+            "default": "musescore_general"
+          },
+          "synth_backend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SynthBackend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "synth_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synth Preset"
+          },
+          "source_stem_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Stem Relpath"
+          },
+          "midi_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Midi Relpath"
+          },
+          "rendered_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendered Relpath"
+          },
+          "gain_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -24.0,
+            "title": "Gain Db",
+            "default": 0.0
+          },
+          "eq_preset": {
+            "type": "string",
+            "title": "Eq Preset",
+            "default": "flat"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "route"
+        ],
+        "title": "TrackRemakeEntry"
+      },
+      "TrackRemakePlan": {
+        "properties": {
+          "sample_rate": {
+            "type": "integer",
+            "title": "Sample Rate",
+            "default": 44100
+          },
+          "target_lufs": {
+            "type": "number",
+            "title": "Target Lufs",
+            "default": -14.0
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/RemakeOutputFormat",
+            "default": "flac"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackRemakeEntry"
+            },
+            "type": "array",
+            "title": "Tracks"
+          }
+        },
+        "type": "object",
+        "title": "TrackRemakePlan"
+      },
+      "TrackRoute": {
+        "type": "string",
+        "enum": [
+          "fluidsynth",
+          "synth_engine",
+          "original_stem_fallback"
+        ],
+        "title": "TrackRoute"
+      },
+      "UpdateNoteOp": {
+        "properties": {
+          "op": {
+            "type": "string",
+            "const": "update_note",
+            "title": "Op",
+            "default": "update_note"
+          },
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "note_id": {
+            "type": "string",
+            "title": "Note Id"
+          },
+          "pitch_midi": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 127.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pitch Midi"
+          },
+          "start_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Sec"
+          },
+          "duration_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Sec"
+          },
+          "velocity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 127.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Velocity"
+          },
+          "lyric": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lyric"
+          },
+          "clear_lyric": {
+            "type": "boolean",
+            "title": "Clear Lyric",
+            "default": false
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "note_id"
+        ],
+        "title": "UpdateNoteOp"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

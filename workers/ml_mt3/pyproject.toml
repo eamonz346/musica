@@ -1,0 +1,10 @@
+[project]
+name = "musica-worker-mt3"
+version = "0.1.0"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "pretty-midi>=0.2.10",
+    "numpy>=1.26.4,<2.2",
+]

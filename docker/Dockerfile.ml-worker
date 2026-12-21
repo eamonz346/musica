@@ -1,0 +1,27 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libsndfile1 \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app
+COPY workers /app/workers
+
+# Install lightweight HTTP wrapper + isolated venvs for Demucs, Basic Pitch, ByteDance Piano, MR-MT3
+RUN uv venv /opt/venvs/service && uv pip install --python /opt/venvs/service/bin/python fastapi uvicorn pydantic
+RUN uv venv /opt/venvs/demucs && uv pip install --python /opt/venvs/demucs/bin/python demucs torch torchaudio soundfile
+RUN uv venv /opt/venvs/basicpitch --python 3.11 && uv pip install --python /opt/venvs/basicpitch/bin/python basic-pitch onnxruntime "numpy<2" "setuptools<81"
+RUN uv venv /opt/venvs/piano && uv pip install --python /opt/venvs/piano/bin/python piano-transcription-inference torch librosa soundfile
+RUN uv venv /opt/venvs/mt3 && uv pip install --python /opt/venvs/mt3/bin/python librosa soundfile pretty-midi numpy
+RUN uv venv /opt/venvs/lyrics && uv pip install --python /opt/venvs/lyrics/bin/python faster-whisper
+
+EXPOSE 8001
+CMD ["/opt/venvs/service/bin/uvicorn", "workers.ml_service.server:app", "--host", "0.0.0.0", "--port", "8001"]

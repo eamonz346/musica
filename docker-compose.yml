@@ -1,0 +1,56 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MUSICA_DATA_DIR=/app/data
+      - MUSICA_ML_WORKER_URL=http://ml-worker:8001
+      - MUSICA_GPL_WORKER_URL=http://gpl-worker:8002
+      - GEMINI_BASE_URL=${GEMINI_BASE_URL:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-}
+      - GPT63A_BASE_URL=${GPT63A_BASE_URL:-}
+      - GPT63A_API_KEY=${GPT63A_API_KEY:-}
+      - GPT63A_MODEL=${GPT63A_MODEL:-}
+    volumes:
+      - musica_data:/app/data
+    depends_on:
+      - ml-worker
+      - gpl-worker
+
+  ml-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.ml-worker
+    volumes:
+      - musica_data:/app/data
+    # Uncomment deploy section if NVIDIA Container Toolkit is installed for GPU acceleration:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  gpl-worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.gpl-worker
+    volumes:
+      - musica_data:/app/data
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+volumes:
+  musica_data:

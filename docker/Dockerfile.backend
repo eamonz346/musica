@@ -1,0 +1,23 @@
+FROM python:3.12-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    UV_LINK_MODE=copy
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libsndfile1 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
+WORKDIR /app/backend
+COPY backend/pyproject.toml /app/backend/
+COPY backend/src /app/backend/src
+
+RUN uv sync --no-dev
+
+WORKDIR /app
+EXPOSE 8000
+
+CMD ["/app/backend/.venv/bin/uvicorn", "musica.main:app", "--host", "0.0.0.0", "--port", "8000"]

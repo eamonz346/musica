@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import difflib
 import re
+from functools import lru_cache
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -18,17 +19,36 @@ from pydantic import BaseModel, Field
 from musica.domain.models import LyricsAlignmentSummary
 from musica.domain.patch import NoteEntry, NoteIndex
 
+_pinyin_style: Any = None
+_pinyin_fn: Any = None
 try:
-    from pypinyin import Style as _PinyinStyle
-    from pypinyin import lazy_pinyin as _lazy_pinyin
+    from pypinyin import Style as _ImportedPinyinStyle
+    from pypinyin import pinyin as _imported_pinyin_fn
 
-    def _cjk_pinyin(ch: str) -> str:
-        res: list[str] = _lazy_pinyin(ch, style=_PinyinStyle.NORMAL)
-        return res[0].lower() if res else ""
+    _pinyin_style = _ImportedPinyinStyle
+    _pinyin_fn = _imported_pinyin_fn
 except Exception:
-    def _cjk_pinyin(ch: str) -> str:
-        del ch
-        return ""
+    pass
+
+
+@lru_cache(maxsize=4096)
+def _cjk_pinyins(ch: str) -> tuple[str, ...]:
+    if _pinyin_fn is None or _pinyin_style is None:
+        return ()
+    res: list[list[str]] = _pinyin_fn(ch, style=_pinyin_style.NORMAL, heteronym=True)
+    if not res or not res[0]:
+        return ()
+    seen: list[str] = []
+    for item in res[0]:
+        low = item.lower().strip()
+        if low and low not in seen:
+            seen.append(low)
+    return tuple(seen)
+
+
+def _cjk_pinyin(ch: str) -> str:
+    pys = _cjk_pinyins(ch)
+    return pys[0] if pys else ""
 
 
 _LRC_TIME_RE = re.compile(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]")
@@ -190,6 +210,54 @@ def build_whisper_initial_prompt(raw_reference: str | None, max_chars: int = 220
     return prompt or None
 
 
+_TITLE_NOISE_RE = re.compile(
+    r"(?:[\(\[【（][^)\]】）]*[\)\]】）]|(?:^|[\s_\-])(?:v\d+|demo|master|mix|remix|live|母带|伴奏|纯音乐|高清|无损)(?=$|[\s_\-]))",
+    re.IGNORECASE,
+)
+
+
+def _clean_song_title_hint(song_title: str | None) -> str:
+    if not song_title:
+        return ""
+    cleaned = _TITLE_NOISE_RE.sub(" ", song_title)
+    cleaned = re.sub(r"[_\-\s]+", " ", cleaned).strip()
+    if len(cleaned) < 2 or cleaned.isdigit():
+        return ""
+    return cleaned[:24]
+
+
+def build_whisper_hotwords(
+    raw_reference: str | None,
+    *,
+    song_title: str | None = None,
+    language: str | None = None,
+    max_chars: int = 36,
+) -> str | None:
+    """Build a concise, non-fragmented hotwords hint (<=36 chars) applied to every Whisper window.
+
+    Long or mid-sentence-truncated hotwords can cause Whisper to parrot prompt fragments during
+    low-confidence singing passages. Keeping hotwords strictly to the cleaned song title (plus at
+    most one short complete opening phrase when title is absent) anchors script consistency and
+    proper nouns while letting `reconcile_asr_with_reference` perform full-song soft correction.
+    """
+    title_hint = _clean_song_title_hint(song_title)
+    if title_hint:
+        return title_hint[:max_chars].strip() or None
+
+    lines = parse_reference_lyrics(raw_reference or "")
+    for ln in lines:
+        phrase = ln.text.strip()
+        if phrase:
+            # Take at most the first complete whitespace-delimited clause, never a mid-word chop
+            clause = phrase.split()[0] if len(phrase) > max_chars else phrase
+            if len(clause) <= max_chars:
+                return clause
+
+    if (language or "").lower().startswith("zh"):
+        return "简体中文"
+    return None
+
+
 def split_asr_words_to_tokens(words: list[dict[str, Any]]) -> list[LyricToken]:
     """Convert Whisper word-level timestamps into singing tokens (splitting multi-char CJK words)."""
     tokens: list[LyricToken] = []
@@ -265,16 +333,23 @@ def token_similarity(asr_tok: str, ref_tok: str) -> float:
     a_cjk = _is_cjk_token(a)
     b_cjk = _is_cjk_token(b)
     if a_cjk and b_cjk:
-        py_a = _cjk_pinyin(a)
-        py_b = _cjk_pinyin(b)
-        if py_a and py_b:
-            if py_a == py_b:
-                return 0.88
-            if _fuzzy_pinyin(py_a) == _fuzzy_pinyin(py_b):
-                return 0.74
-            ratio = difflib.SequenceMatcher(None, py_a, py_b).ratio()
-            if ratio >= 0.65:
-                return 0.45
+        pys_a = _cjk_pinyins(a)
+        pys_b = _cjk_pinyins(b)
+        if pys_a and pys_b:
+            best_sim = -0.55
+            for pa in pys_a:
+                fpa = _fuzzy_pinyin(pa)
+                for pb in pys_b:
+                    if pa == pb:
+                        return 0.88
+                    fpb = _fuzzy_pinyin(pb)
+                    if fpa == fpb:
+                        best_sim = max(best_sim, 0.74)
+                        continue
+                    ratio = difflib.SequenceMatcher(None, pa, pb).ratio()
+                    if ratio >= 0.65:
+                        best_sim = max(best_sim, 0.45)
+            return best_sim
         return -0.55
 
     if not a_cjk and not b_cjk:
@@ -424,7 +499,14 @@ def reconcile_asr_with_reference(
         return [], 0, 0.0, []
 
     ref_lines = parse_reference_lyrics(reference_lyrics or "")
-    ref_tokens = [tok for ln in ref_lines for tok in ln.tokens]
+    ref_tokens: list[str] = []
+    ref_line_of: list[tuple[int, int]] = []  # ref_idx -> (line_idx, pos_in_line)
+    line_lengths: list[int] = []
+    for line_idx, ln in enumerate(ref_lines):
+        line_lengths.append(len(ln.tokens))
+        for pos_in_line, tok in enumerate(ln.tokens):
+            ref_tokens.append(tok)
+            ref_line_of.append((line_idx, pos_in_line))
     if not ref_tokens:
         return [t.model_copy() for t in asr_tokens], 0, 0.0, []
 
@@ -452,8 +534,87 @@ def reconcile_asr_with_reference(
             reconciled.extend(t.model_copy() for t in phrase)
             continue
 
+        # Recover 1-to-1 interior and within-line boundary mismatches that semi-global DP
+        # left as `ref_idx=None` because `gap_asr (-1.1) > mismatch (-1.6)` at free edges.
+        aligned_mut: list[tuple[int, int | None, float]] = list(aligned)
+        recovered_edges: set[int] = set()
+
+        # 1. Interior 1-token gap between consecutive ref anchors (r, None, r+2)
+        for k in range(1, m - 1):
+            asr_idx, ref_idx, _ = aligned_mut[k]
+            prev_ref = aligned_mut[k - 1][1]
+            next_ref = aligned_mut[k + 1][1]
+            if (
+                ref_idx is None
+                and prev_ref is not None
+                and next_ref is not None
+                and next_ref == prev_ref + 2
+                and aligned_mut[k - 1][2] >= 0.65
+                and aligned_mut[k + 1][2] >= 0.65
+            ):
+                cand_ref = prev_ref + 1
+                if _is_cjk_token(phrase[asr_idx].text) == _is_cjk_token(ref_tokens[cand_ref]):
+                    cand_sim = token_similarity(phrase[asr_idx].text, ref_tokens[cand_ref])
+                    aligned_mut[k] = (asr_idx, cand_ref, cand_sim)
+
+        # 2. Leading boundary tokens (up to 2) within the same ReferenceLine before first anchor
+        first_anchor_k = next(
+            (k for k, (_, r_idx, s) in enumerate(aligned_mut) if r_idx is not None and s >= 0.60),
+            None,
+        )
+        if first_anchor_k is not None and 0 < first_anchor_k <= 2 and good_ratio >= 0.50:
+            anchor_ref = aligned_mut[first_anchor_k][1]
+            assert anchor_ref is not None
+            line_idx, pos_in_line = ref_line_of[anchor_ref]
+            if pos_in_line >= first_anchor_k and all(
+                aligned_mut[k][1] is None or aligned_mut[k][2] < 0.60 for k in range(first_anchor_k)
+            ):
+                same_all = all(
+                    _is_cjk_token(phrase[k].text)
+                    == _is_cjk_token(ref_tokens[anchor_ref - (first_anchor_k - k)])
+                    for k in range(first_anchor_k)
+                )
+                if same_all:
+                    for k in range(first_anchor_k):
+                        cand_ref = anchor_ref - (first_anchor_k - k)
+                        cand_sim = token_similarity(phrase[k].text, ref_tokens[cand_ref])
+                        aligned_mut[k] = (k, cand_ref, cand_sim)
+                        recovered_edges.add(k)
+
+        # 3. Trailing boundary tokens (up to 2) within the same ReferenceLine after last anchor
+        last_anchor_k = next(
+            (
+                k
+                for k in range(m - 1, -1, -1)
+                if aligned_mut[k][1] is not None and aligned_mut[k][2] >= 0.60
+            ),
+            None,
+        )
+        if last_anchor_k is not None and good_ratio >= 0.50:
+            trail_len = (m - 1) - last_anchor_k
+            if 0 < trail_len <= 2:
+                anchor_ref = aligned_mut[last_anchor_k][1]
+                assert anchor_ref is not None
+                line_idx, pos_in_line = ref_line_of[anchor_ref]
+                if pos_in_line + trail_len < line_lengths[line_idx] and all(
+                    aligned_mut[k][1] is None or aligned_mut[k][2] < 0.60
+                    for k in range(last_anchor_k + 1, m)
+                ):
+                    same_all = all(
+                        _is_cjk_token(phrase[k].text)
+                        == _is_cjk_token(ref_tokens[anchor_ref + (k - last_anchor_k)])
+                        for k in range(last_anchor_k + 1, m)
+                    )
+                    if same_all:
+                        for k in range(last_anchor_k + 1, m):
+                            cand_ref = anchor_ref + (k - last_anchor_k)
+                            cand_sim = token_similarity(phrase[k].text, ref_tokens[cand_ref])
+                            aligned_mut[k] = (k, cand_ref, cand_sim)
+                            recovered_edges.add(k)
+                            end_j = max(end_j, cand_ref + 1)
+
         cursor = end_j
-        for k, (asr_idx, ref_idx, sim) in enumerate(aligned):
+        for k, (asr_idx, ref_idx, sim) in enumerate(aligned_mut):
             orig = phrase[asr_idx]
             if ref_idx is None:
                 reconciled.append(orig.model_copy())
@@ -465,30 +626,30 @@ def reconcile_asr_with_reference(
             # Check if this token sits inside or directly at the edge of a coherent matched span
             left_anchor = (
                 k > 0
-                and aligned[k - 1][1] is not None
-                and aligned[k - 1][2] >= 0.70
-                and aligned[k - 1][1] == ref_idx - 1
+                and aligned_mut[k - 1][1] is not None
+                and aligned_mut[k - 1][2] >= 0.70
+                and aligned_mut[k - 1][1] == ref_idx - 1
             )
             right_anchor = (
-                k < len(aligned) - 1
-                and aligned[k + 1][1] is not None
-                and aligned[k + 1][2] >= 0.70
-                and aligned[k + 1][1] == ref_idx + 1
+                k < len(aligned_mut) - 1
+                and aligned_mut[k + 1][1] is not None
+                and aligned_mut[k + 1][2] >= 0.70
+                and aligned_mut[k + 1][1] == ref_idx + 1
             )
             # 2-token interior bridge (e.g. "在用琵[的][盘]奏" -> "在用琵琶弹奏")
             two_tok_bridge = False
             if same_script and good_ratio >= 0.60 and not (left_anchor and right_anchor):
                 left2 = (
                     k > 1
-                    and aligned[k - 2][1] is not None
-                    and aligned[k - 2][2] >= 0.70
-                    and aligned[k - 2][1] == ref_idx - 2
+                    and aligned_mut[k - 2][1] is not None
+                    and aligned_mut[k - 2][2] >= 0.70
+                    and aligned_mut[k - 2][1] == ref_idx - 2
                 )
                 right2 = (
-                    k < len(aligned) - 2
-                    and aligned[k + 2][1] is not None
-                    and aligned[k + 2][2] >= 0.70
-                    and aligned[k + 2][1] == ref_idx + 2
+                    k < len(aligned_mut) - 2
+                    and aligned_mut[k + 2][1] is not None
+                    and aligned_mut[k + 2][2] >= 0.70
+                    and aligned_mut[k + 2][1] == ref_idx + 2
                 )
                 two_tok_bridge = (left_anchor and right2) or (left2 and right_anchor)
 
@@ -497,12 +658,12 @@ def reconcile_asr_with_reference(
                 and good_ratio >= 0.65
                 and (
                     (k == 0 and right_anchor)
-                    or (k == len(aligned) - 1 and left_anchor)
+                    or (k == len(aligned_mut) - 1 and left_anchor)
                 )
             )
             flanked_bridge = same_script and good_ratio >= 0.60 and left_anchor and right_anchor
 
-            if sim >= 0.60 or flanked_bridge or two_tok_bridge or edge_anchored:
+            if sim >= 0.60 or flanked_bridge or two_tok_bridge or edge_anchored or (k in recovered_edges):
                 reconciled.append(
                     LyricToken(
                         text=ref_tok,
@@ -705,6 +866,12 @@ def align_lyrics_to_notes(
         if -max_lead <= diff <= max_lag or (overlaps and abs(diff) <= 0.65):
             # Positive reward favoring closest onset alignment
             return 10.0 - min(5.0, abs(diff) * 6.0)
+        # Wide ASR token (e.g. phrase-initial word whose start absorbed leading silence/breath):
+        # allow matching vocal notes starting inside [tok.start_sec, tok.end_sec + 0.15].
+        tok_span = tok.end_sec - tok.start_sec
+        if overlaps and tok_span > 0.55 and (tok.start_sec - 0.25) <= note.start_sec <= (tok.end_sec + 0.15):
+            active_anchor = max(tok.start_sec, tok.end_sec - 0.30)
+            return 8.0 - min(4.0, abs(note.start_sec - active_anchor) * 4.0)
         return None
 
     # Monotonic DP: maximize matched tokens, tie-break by onset closeness

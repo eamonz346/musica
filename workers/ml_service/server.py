@@ -29,6 +29,7 @@ class TranscribeRequest(BaseModel):
     lyrics_enabled: bool = True
     lyrics_language: str | None = None
     lyrics_initial_prompt: str | None = None
+    lyrics_hotwords: str | None = None
     whisper_model: str = "small"
 
 
@@ -145,7 +146,8 @@ def transcribe(req: TranscribeRequest) -> dict[str, Any]:
                         "model": req.whisper_model,
                         "device": "auto",
                         "language": req.lyrics_language,
-                        "initial_prompt": req.lyrics_initial_prompt,
+                        "initial_prompt": None if req.lyrics_hotwords else req.lyrics_initial_prompt,
+                        "hotwords": req.lyrics_hotwords,
                     },
                     ensure_ascii=False,
                 ),

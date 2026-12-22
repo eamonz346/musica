@@ -18,18 +18,20 @@ from conftest import build_test_adapters, write_demo_midi
 
 from musica.adapters.base import AdapterResult, BaseAdapter, StageContext
 from musica.adapters.s4_theory import _write_midi_and_musicxml, apply_score_patch
+from musica.adapters.s5_ai_review import _compact_note_summary
 from musica.adapters.s6_export import ScoreExportAdapter, _note_index_to_jianpu_text, _note_index_to_lrc
 from musica.config import Settings
 from musica.domain.enums import ExportFormat, IsolationMode, JobStatus, ReviewPolicy, ReviewVerdict
 from musica.domain.lyrics import (
     LyricToken,
     align_lyrics_to_notes,
+    build_whisper_hotwords,
     build_whisper_initial_prompt,
     parse_reference_lyrics,
     reconcile_asr_with_reference,
     split_asr_words_to_tokens,
 )
-from musica.domain.models import AdapterHealth
+from musica.domain.models import AdapterHealth, ReviewPackage
 from musica.domain.patch import NoteEntry, NoteIndex, ScorePatch, TrackIndexInfo, UpdateNoteOp
 from musica.main import create_app
 
@@ -543,5 +545,192 @@ async def test_re_engrave_profile_switch_and_external_musicxml_import(tmp_path: 
         )
         assert imp_resp.status_code == 200
         assert imp_resp.json()["note_index"]["notes"][0]["lyric"] == "月"
+
+
+def test_build_whisper_hotwords_compact_and_language_safe() -> None:
+    """Hotwords must stay concise (<=36 chars), avoid fragmented prompt parroting, and stay language-safe."""
+    ref = "\n".join(
+        [
+            "一盏离愁 孤单伫立在窗口",
+            "我在门后 假装你人还没走",
+            "谁在用琵琶弹奏 一曲东风破",
+        ]
+    )
+    hw = build_whisper_hotwords(ref, song_title="东风破_V2_母带")
+    assert hw == "东风破"
+
+    hw_no_title = build_whisper_hotwords(ref, song_title="01")
+    assert hw_no_title is not None
+    assert len(hw_no_title) <= 36
+    assert "一盏离愁" in hw_no_title
+
+    en_none = build_whisper_hotwords(None, song_title="track_01", language="en")
+    assert en_none == "track 01"
+    en_empty = build_whisper_hotwords(None, song_title="01", language="en")
+    assert en_empty is None
+
+
+def test_reconcile_edge_boundary_and_polyphonic_pinyin_recovery() -> None:
+    """Boundary mismatches inside a matched ReferenceLine & polyphonic Mandarin chars must be fixed."""
+    ref = "\n".join(
+        [
+            "一壶漂泊 浪迹天涯难入喉",
+            "你走之后 酒暖回忆思念瘦",
+            "谁在用琵琶弹奏 一曲东风破",
+            "篱笆外的古道我牵着你走过",
+        ]
+    )
+
+    def _make_phrase(chars: str, t0: float) -> list[LyricToken]:
+        return [_tok(ch, t0 + i * 0.3, t0 + (i + 1) * 0.3) for i, ch in enumerate(chars)]
+
+    asr = (
+        _make_phrase("迷惑漂泊浪迹天涯难如何", 10.0)
+        + _make_phrase("披走之后就暖回一丝年寿", 20.0)
+        + _make_phrase("随在拥皮把弹走一曲动风波", 30.0)
+        + _make_phrase("笔把外的孤岛我牵着你走过", 40.0)
+    )
+    reconciled, matched, ratio, warnings = reconcile_asr_with_reference(asr, ref)
+    assert "".join(t.text for t in reconciled) == (
+        "一壶漂泊浪迹天涯难入喉"
+        "你走之后酒暖回忆思念瘦"
+        "谁在用琵琶弹奏一曲东风破"
+        "篱笆外的古道我牵着你走过"
+    )
+    assert matched == len(asr)
+    assert ratio == 1.0
+    assert warnings == []
+
+
+def test_align_lyrics_wide_phrase_initial_token_not_dropped() -> None:
+    """Wide phrase-initial Whisper tokens that absorbed leading silence must still align to vocal notes."""
+    ni = NoteIndex(
+        round=0,
+        bpm=74.0,
+        time_signature="4/4",
+        duration_sec=32.0,
+        tracks=[TrackIndexInfo(track_id="vocals", name="Vocals", gm_program=52, note_count=3)],
+        notes=[
+            NoteEntry(note_id="vocals_m9_n01", track_id="vocals", measure=9, beat=1.0, start_sec=27.0, duration_sec=0.4, pitch_midi=62),
+            NoteEntry(note_id="vocals_m9_n02", track_id="vocals", measure=9, beat=1.5, start_sec=27.4, duration_sec=0.4, pitch_midi=64),
+            NoteEntry(note_id="vocals_m9_n03", track_id="vocals", measure=9, beat=2.0, start_sec=27.8, duration_sec=0.4, pitch_midi=62),
+        ],
+    )
+    # Token '旧' absorbed 1.2s leading breath/silence -> start_sec=25.79, end_sec=27.37
+    tokens = [
+        _tok("旧", 25.79, 27.37),
+        _tok("地", 27.37, 27.75),
+        _tok("如", 27.75, 28.15),
+    ]
+    ni_out, count = align_lyrics_to_notes(ni, tokens)
+    assert count == 3
+    assert [n.lyric for n in ni_out.notes] == ["旧", "地", "如"]
+
+
+def test_ai_review_compact_summary_includes_all_tracks_and_full_vocal_lyrics() -> None:
+    """AI reviewer prompt must never starve vocals/piano/drums behind 240+ bass notes."""
+    notes: list[NoteEntry] = []
+    # 300 bass notes sorted first alphabetically (the exact regression from de5478b37013!)
+    for i in range(300):
+        notes.append(
+            NoteEntry(
+                note_id=f"bass_m{(i // 4) + 1}_n{(i % 4) + 1:02d}",
+                track_id="bass",
+                measure=(i // 4) + 1,
+                beat=float(i % 4),
+                start_sec=i * 0.5,
+                duration_sec=0.4,
+                pitch_midi=40,
+            )
+        )
+    for i in range(30):
+        notes.append(
+            NoteEntry(
+                note_id=f"piano_m{i + 1}_n01",
+                track_id="piano",
+                measure=i + 1,
+                beat=0.0,
+                start_sec=i * 1.0,
+                duration_sec=0.5,
+                pitch_midi=60,
+            )
+        )
+    sample_lyrics = list("一盞离愁孤单主力在窗口动风波")
+    for i, ch in enumerate(sample_lyrics):
+        notes.append(
+            NoteEntry(
+                note_id=f"vocals_m{i + 2}_n01",
+                track_id="vocals",
+                measure=i + 2,
+                beat=0.0,
+                start_sec=14.0 + i * 0.4,
+                duration_sec=0.35,
+                pitch_midi=67,
+                lyric=ch,
+            )
+        )
+
+    ni = NoteIndex(
+        round=0,
+        bpm=74.0,
+        time_signature="4/4",
+        duration_sec=160.0,
+        tracks=[
+            TrackIndexInfo(track_id="bass", name="Bass", gm_program=33, note_count=300),
+            TrackIndexInfo(track_id="piano", name="Piano", gm_program=0, note_count=30),
+            TrackIndexInfo(track_id="vocals", name="Vocals", gm_program=52, note_count=len(sample_lyrics)),
+        ],
+        notes=notes,
+    )
+    pkg = ReviewPackage(
+        job_id="test_ai_ctx",
+        round=0,
+        review_policy=ReviewPolicy.AI_GPT63A_ONLY,
+        musicxml_relpath="score.musicxml",
+        midi_relpath="score.mid",
+        piano_roll_relpath="roll.png",
+        normalized_audio_relpath="norm.wav",
+        note_index=ni,
+    )
+
+    summary = json.loads(
+        _compact_note_summary(pkg, title="东风破", reference_lyrics="一盏离愁 孤单伫立在窗口")
+    )
+    sampled_tracks = {n["track_id"] for n in summary["notes_sample"]}
+    assert sampled_tracks == {"bass", "piano", "vocals"}
+    assert summary["title"] == "东风破"
+    assert "一盏离愁" in summary["reference_lyrics"]
+    assert len(summary["vocal_lyrics"]) == len(sample_lyrics)
+    assert summary["vocal_lyrics"][0]["note_id"] == "vocals_m2_n01"
+    assert "".join(v["lyric"] for v in summary["vocal_lyrics"]) == "一盞离愁孤单主力在窗口动风波"
+
+
+def test_ml_lyrics_trim_word_silence_tightens_leading_pause() -> None:
+    """Verify RMS silence trimming strips leading silence from stretched Whisper word timestamps."""
+    worker_path = Path(__file__).resolve().parents[2] / "workers/ml_lyrics/run.py"
+    if not worker_path.exists():
+        pytest.skip("ml_lyrics worker not found")
+    # Load helper safely without requiring faster_whisper in backend venv
+    source = worker_path.read_text(encoding="utf-8")
+    ns: dict[str, object] = {"np": np, "Any": object}
+    # Extract _trim_word_silence function body cleanly
+    fn_start = source.index("def _trim_word_silence(")
+    fn_end = source.index("\n\ndef _split_word(")
+    exec(source[fn_start:fn_end], ns)
+    trim_fn = ns["_trim_word_silence"]
+    assert callable(trim_fn)
+
+    sr = 16000
+    audio = np.zeros(sr * 3, dtype=np.float32)
+    # Previous phrase tail at 0.1..0.25s, then silence gap 0.25..1.4s, then actual syllable 1.4..1.8s
+    t_tail = np.linspace(0, 0.15, int(sr * 0.15), endpoint=False)
+    audio[int(sr * 0.1) : int(sr * 0.25)] = (0.12 * np.sin(2 * np.pi * 220 * t_tail)).astype(np.float32)
+    t = np.linspace(0, 0.4, int(sr * 0.4), endpoint=False)
+    audio[int(sr * 1.4) : int(sr * 1.8)] = (0.25 * np.sin(2 * np.pi * 330 * t)).astype(np.float32)
+
+    t0, t1 = trim_fn(audio, 0.1, 1.8, 1)
+    assert 1.30 <= t0 <= 1.45
+    assert 1.75 <= t1 <= 1.81
+
 
 

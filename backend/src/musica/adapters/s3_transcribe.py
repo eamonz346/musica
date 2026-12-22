@@ -13,7 +13,7 @@ import pretty_midi
 from musica.adapters.base import AdapterResult, BaseAdapter, PipelineError, StageContext
 from musica.config import Settings
 from musica.domain.enums import ErrorCode, IsolationMode
-from musica.domain.lyrics import build_whisper_initial_prompt
+from musica.domain.lyrics import build_whisper_hotwords, build_whisper_initial_prompt
 from musica.domain.models import AdapterHealth
 
 
@@ -137,6 +137,12 @@ class TranscriptionAdapter(BaseAdapter):
             return False
         py, script = pair
         lyrics_cfg = ctx.manifest.config.lyrics
+        song_title = Path(ctx.manifest.filename).stem
+        hotwords = build_whisper_hotwords(
+            lyrics_cfg.reference_lyrics,
+            song_title=song_title,
+            language=lyrics_cfg.language,
+        )
         spec_file = out_json.with_suffix(".spec.json")
         spec_file.write_text(
             json.dumps(
@@ -146,7 +152,8 @@ class TranscriptionAdapter(BaseAdapter):
                     "model": ctx.settings.whisper_model,
                     "device": ctx.settings.whisper_device,
                     "language": lyrics_cfg.language,
-                    "initial_prompt": build_whisper_initial_prompt(lyrics_cfg.reference_lyrics),
+                    "initial_prompt": None if hotwords else build_whisper_initial_prompt(lyrics_cfg.reference_lyrics),
+                    "hotwords": hotwords,
                 },
                 indent=2,
                 ensure_ascii=False,
@@ -186,6 +193,11 @@ class TranscriptionAdapter(BaseAdapter):
                         "lyrics_language": lyrics_cfg.language,
                         "lyrics_initial_prompt": build_whisper_initial_prompt(
                             lyrics_cfg.reference_lyrics
+                        ),
+                        "lyrics_hotwords": build_whisper_hotwords(
+                            lyrics_cfg.reference_lyrics,
+                            song_title=Path(ctx.manifest.filename).stem,
+                            language=lyrics_cfg.language,
                         ),
                         "whisper_model": ctx.settings.whisper_model,
                     },

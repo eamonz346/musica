@@ -48,7 +48,7 @@ def _note_index_to_lrc(ni: NoteIndex) -> str | None:
 
     for n in vocal_notes[1:]:
         gap = n.start_sec - cur_end
-        if gap > 1.2 or len(cur_tokens) >= 16:
+        if gap > 1.0 or (len(cur_tokens) >= 7 and gap > 0.45) or len(cur_tokens) >= 18:
             lines.append(
                 f"{_format_lrc_timestamp(cur_start)}{format_lyric_preview(cur_tokens, max_chars=200)}"
             )

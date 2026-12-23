@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
-import * as Tone from "tone";
-import { Midi } from "@tonejs/midi";
 import { Loader2, Music, Pause, Play, Square, Volume2 } from "lucide-react";
 import { useTheme } from "../context/ThemeContext";
 
@@ -13,31 +11,55 @@ export interface AudioSourceOption {
 
 interface WaveformPlayerProps {
   sources: AudioSourceOption[];
-  midiUrl?: string;
+  preferredSourceId?: string | null;
+  autoPlayNonce?: number;
+  canPreviewMidi?: boolean;
+  midiPreviewBusy?: boolean;
+  midiPreviewError?: string | null;
+  onRequestMidiPreview?: () => void;
 }
 
-export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
+export function WaveformPlayer({
+  sources,
+  preferredSourceId,
+  autoPlayNonce = 0,
+  canPreviewMidi = false,
+  midiPreviewBusy = false,
+  midiPreviewError = null,
+  onRequestMidiPreview,
+}: WaveformPlayerProps) {
   const { theme } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const wsRef = useRef<WaveSurfer | null>(null);
-  const synthRef = useRef<Tone.PolySynth | null>(null);
+  const resumeStateRef = useRef<{ time: number; shouldPlay: boolean }>({
+    time: 0,
+    shouldPlay: false,
+  });
 
   const [activeId, setActiveId] = useState<string>(sources[0]?.id ?? "");
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReady, setIsReady] = useState(false);
-  const [midiPlaying, setMidiPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
   const activeSource = sources.find((s) => s.id === activeId) ?? sources[0];
 
-  // Keep activeId valid when sources change (e.g. switching jobs or remake finishes)
+  // Keep activeId valid when sources change
   useEffect(() => {
     const first = sources[0];
     if (first && !sources.some((s) => s.id === activeId)) {
       setActiveId(first.id);
     }
   }, [sources, activeId]);
+
+  // Switch to newly rendered preview source & auto-play when triggered
+  useEffect(() => {
+    if (!preferredSourceId || autoPlayNonce === 0) return;
+    if (sources.some((s) => s.id === preferredSourceId)) {
+      resumeStateRef.current = { time: 0, shouldPlay: true };
+      setActiveId(preferredSourceId);
+    }
+  }, [preferredSourceId, autoPlayNonce, sources]);
 
   useEffect(() => {
     if (!containerRef.current || !activeSource) return;
@@ -66,8 +88,20 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
     });
 
     ws.on("ready", () => {
-      setDuration(ws.getDuration());
+      const dur = ws.getDuration();
+      setDuration(dur);
       setIsReady(true);
+      const pending = resumeStateRef.current;
+      resumeStateRef.current = { time: 0, shouldPlay: false };
+      if (pending.time > 0 && dur > 0 && pending.time < dur - 0.3) {
+        ws.setTime(pending.time);
+        setCurrentTime(pending.time);
+      }
+      if (pending.shouldPlay) {
+        void ws.play().catch(() => {
+          // Autoplay may be blocked by browser policy; user can press Play
+        });
+      }
     });
     ws.on("timeupdate", (t) => setCurrentTime(t));
     ws.on("play", () => setIsPlaying(true));
@@ -92,13 +126,16 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
     });
   }, [theme]);
 
-  useEffect(() => {
-    return () => {
-      Tone.getTransport().stop();
-      Tone.getTransport().cancel();
-      synthRef.current?.dispose();
+  const handleSelectSource = (id: string) => {
+    if (id === activeSource?.id) return;
+    const ws = wsRef.current;
+    // Preserve current position & play state for seamless A/B timbre comparison
+    resumeStateRef.current = {
+      time: ws ? ws.getCurrentTime() : 0,
+      shouldPlay: Boolean(ws?.isPlaying()),
     };
-  }, []);
+    setActiveId(id);
+  };
 
   const togglePlay = () => {
     wsRef.current?.playPause();
@@ -106,51 +143,6 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
 
   const stopAll = () => {
     wsRef.current?.stop();
-    Tone.getTransport().stop();
-    Tone.getTransport().cancel();
-    setMidiPlaying(false);
-  };
-
-  const toggleMidiAudition = async () => {
-    if (!midiUrl) return;
-    if (midiPlaying) {
-      Tone.getTransport().stop();
-      Tone.getTransport().cancel();
-      setMidiPlaying(false);
-      return;
-    }
-    await Tone.start();
-    const res = await fetch(midiUrl);
-    const buf = await res.arrayBuffer();
-    const midi = new Midi(buf);
-
-    Tone.getTransport().stop();
-    Tone.getTransport().cancel();
-    synthRef.current?.dispose();
-    const synth = new Tone.PolySynth(Tone.Synth).toDestination();
-    synth.volume.value = -8;
-    synthRef.current = synth;
-
-    let maxEnd = 0;
-    for (const track of midi.tracks) {
-      for (const note of track.notes) {
-        maxEnd = Math.max(maxEnd, note.time + note.duration);
-        Tone.getTransport().schedule((time) => {
-          synth.triggerAttackRelease(
-            note.name,
-            Math.max(0.05, note.duration),
-            time,
-            note.velocity,
-          );
-        }, note.time);
-      }
-    }
-    Tone.getTransport().schedule(() => {
-      setMidiPlaying(false);
-    }, maxEnd + 0.2);
-
-    Tone.getTransport().start();
-    setMidiPlaying(true);
   };
 
   const fmt = (sec: number) => {
@@ -168,14 +160,14 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
             <Volume2 className="h-4 w-4 text-[var(--text-secondary)]" />
             多轨 A/B 审听
           </span>
-          <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[var(--bg-subtle)] p-1 border">
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border bg-[var(--bg-subtle)] p-1">
             {sources.map((src) => {
               const active = activeSource?.id === src.id;
               return (
                 <button
                   key={src.id}
                   type="button"
-                  onClick={() => setActiveId(src.id)}
+                  onClick={() => handleSelectSource(src.id)}
                   className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                     active
                       ? "bg-[var(--solid-bg)] text-[var(--solid-fg)] shadow-xs"
@@ -191,18 +183,24 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
 
         {/* Transport Controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {midiUrl && (
+          {canPreviewMidi && onRequestMidiPreview && (
             <button
               type="button"
-              onClick={() => void toggleMidiAudition()}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                midiPlaying
+              disabled={midiPreviewBusy}
+              onClick={onRequestMidiPreview}
+              title="严格按每条轨当前路由实时混合试听（原轨保留 + 高精度 SFZ + DiffSinger AI 歌声），所听即阶段 7 成品"
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition disabled:opacity-50 ${
+                activeSource?.id === "midi_preview"
                   ? "border-emerald-500/40 bg-emerald-500 text-white shadow-xs"
                   : "border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:border-[var(--border-strong)]"
               }`}
             >
-              <Music className={`h-3.5 w-3.5 ${midiPlaying ? "animate-pulse" : ""}`} />
-              {midiPlaying ? "停止 MIDI" : "试听 MIDI"}
+              {midiPreviewBusy ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Music className="h-3.5 w-3.5" />
+              )}
+              {midiPreviewBusy ? "混合试听渲染中…" : "混合试听（当前音色）"}
             </button>
           )}
 
@@ -220,7 +218,7 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
               type="button"
               onClick={stopAll}
               className="btn-secondary rounded-xl p-1.5"
-              title="停止全部播放"
+              title="停止播放"
             >
               <Square className="h-3.5 w-3.5" />
             </button>
@@ -233,6 +231,12 @@ export function WaveformPlayer({ sources, midiUrl }: WaveformPlayerProps) {
           </div>
         </div>
       </div>
+
+      {midiPreviewError && (
+        <div className="mb-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-[11px] text-rose-700 dark:text-rose-300">
+          混合试听渲染失败：{midiPreviewError}
+        </div>
+      )}
 
       <div className="relative overflow-hidden rounded-xl border bg-[var(--bg-subtle)]/70 px-3 py-2">
         {!isReady && (

@@ -38,6 +38,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/system/timbres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Timbre Catalog */
+        get: operations["get_timbre_catalog_api_v1_system_timbres_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/timbres/audition-sample": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Audition Timbre Sample */
+        post: operations["audition_timbre_sample_api_v1_system_timbres_audition_sample_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/timbres/vc-references": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Vc Reference */
+        post: operations["upload_vc_reference_api_v1_system_timbres_vc_references_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/timbres/vc-references/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Vc Reference Audio */
+        get: operations["get_vc_reference_audio_api_v1_system_timbres_vc_references__filename__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/timbres/cache/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Timbre Cache Audio */
+        get: operations["get_timbre_cache_audio_api_v1_system_timbres_cache__filename__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/ai-providers": {
         parameters: {
             query?: never;
@@ -176,7 +261,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/jobs/{job_id}/remake": {
+    "/api/v1/jobs/{job_id}/remake/ai-suggest": {
         parameters: {
             query?: never;
             header?: never;
@@ -185,8 +270,78 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Trigger Remake */
-        post: operations["trigger_remake_api_v1_jobs__job_id__remake_post"];
+        /** Ai Suggest Remake Plan */
+        post: operations["ai_suggest_remake_plan_api_v1_jobs__job_id__remake_ai_suggest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/remake/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Remake Versions */
+        get: operations["list_remake_versions_api_v1_jobs__job_id__remake_versions_get"];
+        put?: never;
+        /** Create Remake Version */
+        post: operations["create_remake_version_api_v1_jobs__job_id__remake_versions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/remake/versions/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Remake Version */
+        put: operations["update_remake_version_api_v1_jobs__job_id__remake_versions__version_id__put"];
+        post?: never;
+        /** Delete Remake Version */
+        delete: operations["delete_remake_version_api_v1_jobs__job_id__remake_versions__version_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/timbres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Track Timbres */
+        put: operations["update_track_timbres_api_v1_jobs__job_id__timbres_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/preview-midi": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Job Midi */
+        post: operations["preview_job_midi_api_v1_jobs__job_id__preview_midi_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -272,6 +427,23 @@ export interface paths {
         put?: never;
         /** Import External Score */
         post: operations["import_external_score_api_v1_jobs__job_id__score_import_score_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/jobs/{job_id}/vocals/import-wav": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Custom Vocal Wav */
+        post: operations["import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -402,6 +574,24 @@ export interface components {
             available_models?: string[] | null;
             last_smoke_test?: components["schemas"]["SmokeTestResult"] | null;
         };
+        /**
+         * AIRemakeSuggestRequest
+         * @description Request external AI (Gemini XOR GPT) to craft a RemakeArrangementPlan from TimbreCatalog.
+         */
+        AIRemakeSuggestRequest: {
+            /**
+             * Ai Provider
+             * @enum {string}
+             */
+            ai_provider: "gemini" | "gpt63a";
+            /** Style Prompt */
+            style_prompt: string;
+            /** Version Name */
+            version_name?: string | null;
+            preferred_vocal_engine?: components["schemas"]["VocalEngine"] | null;
+            /** @default flac */
+            output_format: components["schemas"]["RemakeOutputFormat"];
+        };
         /** AIReviewReport */
         AIReviewReport: {
             /**
@@ -479,6 +669,25 @@ export interface components {
              */
             reason: string;
         };
+        /** AuditionResponse */
+        AuditionResponse: {
+            /** Audio Url */
+            audio_url: string;
+            /**
+             * Cached
+             * @default false
+             */
+            cached: boolean;
+            /** Engine Used */
+            engine_used: string;
+            /**
+             * Duration Sec
+             * @default 0
+             */
+            duration_sec: number;
+            /** Warning */
+            warning?: string | null;
+        };
         /** Body_create_job_api_v1_jobs_post */
         Body_create_job_api_v1_jobs_post: {
             /**
@@ -492,6 +701,14 @@ export interface components {
              */
             config_json: string;
         };
+        /** Body_import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post */
+        Body_import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /** Body_import_external_score_api_v1_jobs__job_id__score_import_score_post */
         Body_import_external_score_api_v1_jobs__job_id__score_import_score_post: {
             /**
@@ -499,6 +716,16 @@ export interface components {
              * Format: binary
              */
             file: string;
+        };
+        /** Body_upload_vc_reference_api_v1_system_timbres_vc_references_post */
+        Body_upload_vc_reference_api_v1_system_timbres_vc_references_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /** Label */
+            label?: string | null;
         };
         /**
          * ChordEntry
@@ -511,6 +738,32 @@ export interface components {
             beat: number;
             /** Symbol */
             symbol: string;
+        };
+        /**
+         * CreateRemakeVersionRequest
+         * @description Create a new Stage 7 remake version (manual, AI auto, or AI draft then human).
+         */
+        CreateRemakeVersionRequest: {
+            /**
+             * Version Name
+             * @default 新风格版本
+             */
+            version_name: string;
+            /** @default manual */
+            timbre_mode: components["schemas"]["TimbreMode"];
+            /**
+             * Style Prompt
+             * @default
+             */
+            style_prompt: string;
+            /** Ai Provider */
+            ai_provider?: ("gemini" | "gpt63a") | null;
+            arrangement_plan?: components["schemas"]["RemakeArrangementPlan"] | null;
+            /**
+             * Auto Render
+             * @default true
+             */
+            auto_render: boolean;
         };
         /** DeleteNoteOp */
         DeleteNoteOp: {
@@ -540,6 +793,28 @@ export interface components {
          * @enum {string}
          */
         ExportFormat: "musicxml" | "midi" | "pdf" | "svg" | "mscz" | "jianpu_pdf" | "jianpu_svg";
+        /** GMDrumKitInfo */
+        GMDrumKitInfo: {
+            /** Program */
+            program: number;
+            /** Name En */
+            name_en: string;
+            /** Name Zh */
+            name_zh: string;
+        };
+        /** GMInstrumentInfo */
+        GMInstrumentInfo: {
+            /** Program */
+            program: number;
+            /** Name En */
+            name_en: string;
+            /** Name Zh */
+            name_zh: string;
+            /** Family Id */
+            family_id: string;
+            /** Family Zh */
+            family_zh: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -568,6 +843,12 @@ export interface components {
              */
             apply_ai_suggestions: boolean;
         };
+        /**
+         * HumanizeStyle
+         * @description v2.0 stylized MIDI performance humanization presets.
+         * @enum {string}
+         */
+        HumanizeStyle: "natural" | "lofi_swing" | "tight_groove" | "expressive_ballad";
         /**
          * IsolationMode
          * @enum {string}
@@ -634,7 +915,15 @@ export interface components {
             };
             /** Ai Reports */
             ai_reports?: components["schemas"]["AIReviewReport"][];
-            remake_plan?: components["schemas"]["TrackRemakePlan"] | null;
+            /** Track Timbres */
+            track_timbres?: {
+                [key: string]: components["schemas"]["TrackOverride"];
+            };
+            /** Custom Vocal Relpath */
+            custom_vocal_relpath?: string | null;
+            /** Active Remake Version Id */
+            active_remake_version_id?: string | null;
+            remake_plan?: components["schemas"]["RemakeArrangementPlan"] | null;
             /** Exports */
             exports?: {
                 [key: string]: string;
@@ -744,6 +1033,22 @@ export interface components {
          */
         MaxRetryExhaustedAction: "fallback_to_human" | "force_pass_with_warning";
         /**
+         * MidiPreviewRequest
+         * @description Render fast preview (15s snippet or full score MIDI verification) with selected arrangement.
+         */
+        MidiPreviewRequest: {
+            arrangement_plan?: components["schemas"]["RemakeArrangementPlan"] | null;
+            /** Tracks */
+            tracks?: components["schemas"]["TrackOverride"][];
+            /** Solo Track Id */
+            solo_track_id?: string | null;
+            /**
+             * Max Duration Sec
+             * @default 16
+             */
+            max_duration_sec: number | null;
+        };
+        /**
          * MultiTrackEngine
          * @enum {string}
          */
@@ -832,6 +1137,46 @@ export interface components {
             audio_relpath?: string | null;
         };
         /**
+         * RVCModelInfo
+         * @description Drop-in RVC v2 (.pth + optional .index) voice model under assets/rvc_models/.
+         */
+        RVCModelInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Gender
+             * @default neutral
+             * @enum {string}
+             */
+            gender: "female" | "male" | "neutral";
+            /** Pth Relpath */
+            pth_relpath: string;
+            /** Index Relpath */
+            index_relpath?: string | null;
+            /**
+             * Size Mb
+             * @default 0
+             */
+            size_mb: number;
+            /**
+             * License
+             * @default User / Authorized Commercial Model
+             */
+            license: string;
+            /**
+             * Available
+             * @default true
+             */
+            available: boolean;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+        };
+        /**
          * ReEngraveRequest
          * @description Fast in-place score re-engraving (profile switch, lyric batch edits, tempo/key tweaks).
          */
@@ -846,13 +1191,101 @@ export interface components {
              */
             summary: string;
         };
-        /** RemakeConfig */
+        /**
+         * RemakeArrangementPlan
+         * @description v2.0 complete stylized arrangement plan stored per remake version.
+         */
+        RemakeArrangementPlan: {
+            /**
+             * Version Name
+             * @default v1 · 风格重制版
+             */
+            version_name: string;
+            /**
+             * Style Prompt
+             * @default
+             */
+            style_prompt: string;
+            /**
+             * Rationale
+             * @default
+             */
+            rationale: string;
+            /** @default manual */
+            timbre_mode: components["schemas"]["TimbreMode"];
+            /** Ai Provider */
+            ai_provider?: ("gemini" | "gpt63a") | null;
+            /** @default seed_vc */
+            vocal_engine: components["schemas"]["VocalEngine"];
+            /** Vocal Model Or Ref */
+            vocal_model_or_ref?: string | null;
+            /**
+             * Transpose Semitones
+             * @default 0
+             */
+            transpose_semitones: number;
+            /**
+             * Bpm Scale
+             * @default 1
+             */
+            bpm_scale: number;
+            /** @default natural */
+            humanize_style: components["schemas"]["HumanizeStyle"];
+            /**
+             * Sample Rate
+             * @default 44100
+             */
+            sample_rate: number;
+            /**
+             * Target Lufs
+             * @default -14
+             */
+            target_lufs: number;
+            /** @default flac */
+            output_format: components["schemas"]["RemakeOutputFormat"];
+            /** Tracks */
+            tracks?: components["schemas"]["TrackArrangementEntry"][];
+        };
+        /**
+         * RemakeConfig
+         * @description Initial v1 Remake configuration stored on JobConfig.
+         */
         RemakeConfig: {
             /**
              * Enabled
              * @default true
              */
             enabled: boolean;
+            /**
+             * Version Name
+             * @default v1 · 风格重制初版
+             */
+            version_name: string;
+            /** @default manual */
+            timbre_mode: components["schemas"]["TimbreMode"];
+            /**
+             * Style Prompt
+             * @default
+             */
+            style_prompt: string;
+            /** Ai Provider */
+            ai_provider?: ("gemini" | "gpt63a") | null;
+            /** @default seed_vc */
+            vocal_engine: components["schemas"]["VocalEngine"];
+            /** Vocal Model Or Ref */
+            vocal_model_or_ref?: string | null;
+            /**
+             * Transpose Semitones
+             * @default 0
+             */
+            transpose_semitones: number;
+            /**
+             * Bpm Scale
+             * @default 1
+             */
+            bpm_scale: number;
+            /** @default natural */
+            humanize_style: components["schemas"]["HumanizeStyle"];
             /** @default flac */
             output_format: components["schemas"]["RemakeOutputFormat"];
             /**
@@ -860,13 +1293,6 @@ export interface components {
              * @default -14
              */
             target_lufs: number;
-            /**
-             * Confidence Threshold
-             * @default 0.65
-             */
-            confidence_threshold: number;
-            /** Force Fallback Tracks */
-            force_fallback_tracks?: string[];
             /**
              * Soundfont Id
              * @default musescore_general
@@ -879,16 +1305,69 @@ export interface components {
          */
         RemakeOutputFormat: "wav" | "flac" | "mp3";
         /**
-         * RemakeOverrideRequest
-         * @description Fast Stage 7 re-mix payload allowing per-track routing/gain/EQ overrides.
+         * RemakeVersionRecord
+         * @description Persistent multi-version remake record mirroring SQLite remake_versions table.
          */
-        RemakeOverrideRequest: {
-            output_format?: components["schemas"]["RemakeOutputFormat"] | null;
-            /** Target Lufs */
-            target_lufs?: number | null;
-            /** Tracks */
-            tracks?: components["schemas"]["TrackOverride"][];
+        RemakeVersionRecord: {
+            /** Version Id */
+            version_id: string;
+            /** Job Id */
+            job_id: string;
+            /** Version Name */
+            version_name: string;
+            timbre_mode: components["schemas"]["TimbreMode"];
+            vocal_engine: components["schemas"]["VocalEngine"];
+            /** Vocal Model Or Ref */
+            vocal_model_or_ref?: string | null;
+            /**
+             * Style Prompt
+             * @default
+             */
+            style_prompt: string;
+            /** Ai Provider */
+            ai_provider?: ("gemini" | "gpt63a") | null;
+            /**
+             * Transpose Semitones
+             * @default 0
+             */
+            transpose_semitones: number;
+            /**
+             * Bpm Scale
+             * @default 1
+             */
+            bpm_scale: number;
+            /** @default natural */
+            humanize_style: components["schemas"]["HumanizeStyle"];
+            arrangement_plan: components["schemas"]["RemakeArrangementPlan"];
+            /** @default flac */
+            output_format: components["schemas"]["RemakeOutputFormat"];
+            /** Output Relpath */
+            output_relpath?: string | null;
+            /** Measured Lufs */
+            measured_lufs?: number | null;
+            /** @default DRAFT */
+            status: components["schemas"]["RemakeVersionStatus"];
+            /** Warnings */
+            warnings?: string[];
+            /** Error Message */
+            error_message?: string | null;
+            /** Created At */
+            created_at?: string;
+            /** Updated At */
+            updated_at?: string;
         };
+        /**
+         * RemakeVersionStatus
+         * @description Independent lifecycle state for each row in remake_versions.
+         * @enum {string}
+         */
+        RemakeVersionStatus: "DRAFT" | "RENDERING" | "COMPLETED" | "FAILED";
+        /**
+         * ReverbPreset
+         * @description v2.0 per-track stereo impulse-response convolution reverb spaces.
+         * @enum {string}
+         */
+        ReverbPreset: "dry" | "room" | "plate" | "hall" | "lofi_ambient";
         /** ReviewPackage */
         ReviewPackage: {
             /** Job Id */
@@ -931,6 +1410,33 @@ export interface components {
          * @enum {string}
          */
         ReviewVerdict: "PASS" | "FAIL";
+        /** SampleAuditionRequest */
+        SampleAuditionRequest: {
+            /** @default fluidsynth */
+            route: components["schemas"]["TrackRoute"];
+            /**
+             * Gm Program
+             * @default 0
+             */
+            gm_program: number;
+            /**
+             * Is Drum
+             * @default false
+             */
+            is_drum: boolean;
+            /** Soundfont Id */
+            soundfont_id?: string | null;
+            synth_backend?: components["schemas"]["SynthBackend"] | null;
+            /** Synth Preset */
+            synth_preset?: string | null;
+            /** Vocal Model Or Ref */
+            vocal_model_or_ref?: string | null;
+            /**
+             * F0 Up Key
+             * @default 0
+             */
+            f0_up_key: number;
+        };
         /**
          * ScorePatch
          * @description Structured semantic patch safely applied by Stage 4 music21 re-quantization.
@@ -1096,6 +1602,17 @@ export interface components {
             /** Tested At */
             tested_at?: string;
         };
+        /** SoundFontInfo */
+        SoundFontInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Filename */
+            filename: string;
+            /** Size Mb */
+            size_mb: number;
+        };
         /** StageRecord */
         StageRecord: {
             /** Stage */
@@ -1131,6 +1648,39 @@ export interface components {
          * @enum {string}
          */
         SynthBackend: "sfizz" | "surge_xt" | "dexed";
+        /** SynthBackendInfo */
+        SynthBackendInfo: {
+            id: components["schemas"]["SynthBackend"];
+            /** Label */
+            label: string;
+            /** Available */
+            available: boolean;
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Presets */
+            presets?: components["schemas"]["SynthPresetInfo"][];
+        };
+        /** SynthPresetInfo */
+        SynthPresetInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            backend: components["schemas"]["SynthBackend"];
+            /**
+             * Category
+             * @default General
+             */
+            category: string;
+            /**
+             * Relpath
+             * @default
+             */
+            relpath: string;
+        };
         /** SystemCapabilities */
         SystemCapabilities: {
             /** Gpu Available */
@@ -1147,8 +1697,142 @@ export interface components {
             };
             /** Available Soundfonts */
             available_soundfonts?: string[];
+            /**
+             * Rvc Available
+             * @default false
+             */
+            rvc_available: boolean;
+            /**
+             * Seed Vc Available
+             * @default false
+             */
+            seed_vc_available: boolean;
             /** Adapters */
             adapters?: components["schemas"]["AdapterHealth"][];
+        };
+        /** TimbreCatalog */
+        TimbreCatalog: {
+            /** Soundfonts */
+            soundfonts?: components["schemas"]["SoundFontInfo"][];
+            /** Gm Instruments */
+            gm_instruments?: components["schemas"]["GMInstrumentInfo"][];
+            /** Drum Kits */
+            drum_kits?: components["schemas"]["GMDrumKitInfo"][];
+            /** Synth Backends */
+            synth_backends?: components["schemas"]["SynthBackendInfo"][];
+            /** Rvc Models */
+            rvc_models?: components["schemas"]["RVCModelInfo"][];
+            /**
+             * Rvc Worker Ready
+             * @default false
+             */
+            rvc_worker_ready: boolean;
+            /**
+             * Rvc Available
+             * @default false
+             */
+            rvc_available: boolean;
+            /**
+             * Rvc Detail
+             * @default
+             */
+            rvc_detail: string;
+            /** Vc References */
+            vc_references?: components["schemas"]["VCReferenceInfo"][];
+            /**
+             * Seed Vc Worker Ready
+             * @default false
+             */
+            seed_vc_worker_ready: boolean;
+            /**
+             * Seed Vc Available
+             * @default false
+             */
+            seed_vc_available: boolean;
+            /**
+             * Seed Vc Detail
+             * @default
+             */
+            seed_vc_detail: string;
+        };
+        /**
+         * TimbreMode
+         * @description v2.0 Stage 7 timbre & voice arrangement mode.
+         * @enum {string}
+         */
+        TimbreMode: "manual" | "ai_auto" | "ai_draft_then_human";
+        /**
+         * TrackArrangementEntry
+         * @description v2.0 per-track timbre, voice conversion, spatial pan, reverb, EQ, and gain specification.
+         */
+        TrackArrangementEntry: {
+            /** Track Id */
+            track_id: string;
+            route: components["schemas"]["TrackRoute"];
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /**
+             * Keep Original Stem
+             * @default false
+             */
+            keep_original_stem: boolean;
+            /**
+             * Gm Program
+             * @default 0
+             */
+            gm_program: number;
+            /**
+             * Is Drum
+             * @default false
+             */
+            is_drum: boolean;
+            /**
+             * Soundfont Id
+             * @default musescore_general
+             */
+            soundfont_id: string;
+            synth_backend?: components["schemas"]["SynthBackend"] | null;
+            /** Synth Preset */
+            synth_preset?: string | null;
+            /** Vocal Model Or Ref */
+            vocal_model_or_ref?: string | null;
+            vc_params?: components["schemas"]["VocalVCParams"];
+            /** Source Stem Relpath */
+            source_stem_relpath?: string | null;
+            /** Midi Relpath */
+            midi_relpath?: string | null;
+            /** Rendered Relpath */
+            rendered_relpath?: string | null;
+            /**
+             * Gain Db
+             * @default 0
+             */
+            gain_db: number;
+            /**
+             * Pan
+             * @default 0
+             */
+            pan: number;
+            /** @default room */
+            reverb_preset: components["schemas"]["ReverbPreset"];
+            /**
+             * Reverb Mix
+             * @default 0.18
+             */
+            reverb_mix: number;
+            /**
+             * Eq Preset
+             * @default flat
+             */
+            eq_preset: string;
+            /**
+             * Muted
+             * @default false
+             */
+            muted: boolean;
         };
         /** TrackIndexInfo */
         TrackIndexInfo: {
@@ -1182,93 +1866,43 @@ export interface components {
             /** Track Id */
             track_id: string;
             route?: components["schemas"]["TrackRoute"] | null;
+            /** Keep Original Stem */
+            keep_original_stem?: boolean | null;
             /** Gm Program */
             gm_program?: number | null;
+            /** Soundfont Id */
+            soundfont_id?: string | null;
             synth_backend?: components["schemas"]["SynthBackend"] | null;
+            /** Synth Preset */
+            synth_preset?: string | null;
+            /** Vocal Model Or Ref */
+            vocal_model_or_ref?: string | null;
+            vc_params?: components["schemas"]["VocalVCParams"] | null;
             /** Gain Db */
             gain_db?: number | null;
+            /** Pan */
+            pan?: number | null;
+            reverb_preset?: components["schemas"]["ReverbPreset"] | null;
+            /** Reverb Mix */
+            reverb_mix?: number | null;
             /** Eq Preset */
             eq_preset?: string | null;
             /** Muted */
             muted?: boolean | null;
         };
-        /** TrackRemakeEntry */
-        TrackRemakeEntry: {
-            /** Track Id */
-            track_id: string;
-            route: components["schemas"]["TrackRoute"];
-            /**
-             * Confidence
-             * @default 0.8
-             */
-            confidence: number;
-            /**
-             * Reason
-             * @default
-             */
-            reason: string;
-            /**
-             * Gm Program
-             * @default 0
-             */
-            gm_program: number;
-            /**
-             * Is Drum
-             * @default false
-             */
-            is_drum: boolean;
-            /**
-             * Soundfont Id
-             * @default musescore_general
-             */
-            soundfont_id: string;
-            synth_backend?: components["schemas"]["SynthBackend"] | null;
-            /** Synth Preset */
-            synth_preset?: string | null;
-            /** Source Stem Relpath */
-            source_stem_relpath?: string | null;
-            /** Midi Relpath */
-            midi_relpath?: string | null;
-            /** Rendered Relpath */
-            rendered_relpath?: string | null;
-            /**
-             * Gain Db
-             * @default 0
-             */
-            gain_db: number;
-            /**
-             * Eq Preset
-             * @default flat
-             */
-            eq_preset: string;
-            /**
-             * Muted
-             * @default false
-             */
-            muted: boolean;
-        };
-        /** TrackRemakePlan */
-        TrackRemakePlan: {
-            /**
-             * Sample Rate
-             * @default 44100
-             */
-            sample_rate: number;
-            /**
-             * Target Lufs
-             * @default -14
-             */
-            target_lufs: number;
-            /** @default flac */
-            output_format: components["schemas"]["RemakeOutputFormat"];
-            /** Tracks */
-            tracks?: components["schemas"]["TrackRemakeEntry"][];
-        };
         /**
          * TrackRoute
          * @enum {string}
          */
-        TrackRoute: "fluidsynth" | "synth_engine" | "original_stem_fallback";
+        TrackRoute: "synth_engine" | "fluidsynth" | "vocal_rvc" | "vocal_seed_vc" | "manual_original";
+        /**
+         * TrackTimbreUpdateRequest
+         * @description Persist default per-track timbre preferences on manifest and sync exported MIDI.
+         */
+        TrackTimbreUpdateRequest: {
+            /** Tracks */
+            tracks?: components["schemas"]["TrackOverride"][];
+        };
         /** UpdateNoteOp */
         UpdateNoteOp: {
             /**
@@ -1301,6 +1935,56 @@ export interface components {
              */
             reason: string;
         };
+        /**
+         * UpdateRemakeVersionRequest
+         * @description Update a DRAFT (or re-render an existing) remake version's arrangement plan and render.
+         */
+        UpdateRemakeVersionRequest: {
+            /** Version Name */
+            version_name?: string | null;
+            arrangement_plan: components["schemas"]["RemakeArrangementPlan"];
+            /**
+             * Trigger Render
+             * @default true
+             */
+            trigger_render: boolean;
+        };
+        /**
+         * VCReferenceInfo
+         * @description 5~15s dry singing reference WAV under assets/vc_references/ for Seed-VC zero-shot conversion.
+         */
+        VCReferenceInfo: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Gender
+             * @default neutral
+             * @enum {string}
+             */
+            gender: "female" | "male" | "neutral";
+            /**
+             * Duration Sec
+             * @default 0
+             */
+            duration_sec: number;
+            /** Relpath */
+            relpath: string;
+            /**
+             * Source
+             * @default builtin
+             * @enum {string}
+             */
+            source: "builtin" | "uploaded";
+            /**
+             * License
+             * @default CC0-1.0 / User Authorized
+             */
+            license: string;
+            /** Audio Url */
+            audio_url?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1313,6 +1997,43 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VocalEngine
+         * @description v2.0 vocal remake engine (replaces DiffSinger SVS).
+         * @enum {string}
+         */
+        VocalEngine: "rvc_v2" | "seed_vc" | "instrument_lead" | "manual_original";
+        /**
+         * VocalVCParams
+         * @description Singing Voice Conversion parameters for RVC v2 / Seed-VC.
+         */
+        VocalVCParams: {
+            /**
+             * F0 Up Key
+             * @default 0
+             */
+            f0_up_key: number;
+            /**
+             * Formant Shift
+             * @default 0
+             */
+            formant_shift: number;
+            /**
+             * Index Rate
+             * @default 0.75
+             */
+            index_rate: number;
+            /**
+             * Protect
+             * @default 0.33
+             */
+            protect: number;
+            /**
+             * Diffusion Steps
+             * @default 25
+             */
+            diffusion_steps: number;
         };
     };
     responses: never;
@@ -1361,6 +2082,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SystemCapabilities"];
+                };
+            };
+        };
+    };
+    get_timbre_catalog_api_v1_system_timbres_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimbreCatalog"];
+                };
+            };
+        };
+    };
+    audition_timbre_sample_api_v1_system_timbres_audition_sample_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SampleAuditionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_vc_reference_api_v1_system_timbres_vc_references_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_vc_reference_api_v1_system_timbres_vc_references_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VCReferenceInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_vc_reference_audio_api_v1_system_timbres_vc_references__filename__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_timbre_cache_audio_api_v1_system_timbres_cache__filename__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -1679,7 +2548,7 @@ export interface operations {
             };
         };
     };
-    trigger_remake_api_v1_jobs__job_id__remake_post: {
+    ai_suggest_remake_plan_api_v1_jobs__job_id__remake_ai_suggest_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -1690,7 +2559,178 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RemakeOverrideRequest"];
+                "application/json": components["schemas"]["AIRemakeSuggestRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemakeArrangementPlan"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_remake_versions_api_v1_jobs__job_id__remake_versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemakeVersionRecord"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_remake_version_api_v1_jobs__job_id__remake_versions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRemakeVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemakeVersionRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_remake_version_api_v1_jobs__job_id__remake_versions__version_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRemakeVersionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemakeVersionRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_remake_version_api_v1_jobs__job_id__remake_versions__version_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_track_timbres_api_v1_jobs__job_id__timbres_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrackTimbreUpdateRequest"];
             };
         };
         responses: {
@@ -1701,6 +2741,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobManifest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_job_midi_api_v1_jobs__job_id__preview_midi_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MidiPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditionResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1870,6 +2945,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewPackage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobManifest"];
                 };
             };
             /** @description Validation Error */

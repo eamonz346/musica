@@ -22,7 +22,27 @@ data/
 *.db-shm
 *.log
 
-# Worker virtualenvs & downloaded weights
+# Worker virtualenvs, cloned upstream CLIs & downloaded weights
 workers/*/.venv/
+workers/*/_upstream/
+workers/*/_base_models/
+workers/bin/
 assets/soundfonts/*.sf2
+assets/rvc_models/*
+!assets/rvc_models/README.md
+assets/vc_references/*.wav
+!assets/vc_references/cc0_*.wav
+assets/vc_references/*.flac
+assets/vc_references/*.mp3
+assets/sfz/ixox_flute/
+assets/sfz/jrhodes3c/
+assets/sfz/caveman_cosmonaut/
+assets/sfz/emilyguitar/
+assets/sfz/growlybass/
+assets/sfz/cello/
+assets/sfz/erhu/
+assets/sfz/salamander/
+assets/sfz/virtuosity_drums/
+assets/voicebanks/
+assets/vocoders/
 assets/weights/

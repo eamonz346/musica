@@ -578,7 +578,7 @@ async def _smoke_test_openai_compatible(
     list_error: str | None = None
 
     try:
-        list_resp = await client.get(f"{norm_base}/models", headers=headers, timeout=15.0)
+        list_resp = await client.get(f"{norm_base}/models", headers=headers, timeout=8.0)
     except httpx.HTTPError as exc:
         return (
             SmokeTestResult(
@@ -637,26 +637,48 @@ async def _smoke_test_openai_compatible(
         )
 
     chat_url = f"{norm_base}/chat/completions"
-    req_body: dict[str, Any] = {
-        "model": target_model,
-        "messages": [{"role": "user", "content": "Reply with OK only."}],
-        "max_tokens": 16,
-        "temperature": 0,
-    }
+    low_model = target_model.lower()
+    is_reasoning_model = (
+        low_model.startswith(("o1", "o3", "o4"))
+        or "/o1" in low_model
+        or "/o3" in low_model
+        or "/o4" in low_model
+        or "gpt-5" in low_model
+        or "gpt-6" in low_model
+        or "gpt6" in low_model
+    )
+    if is_reasoning_model:
+        req_body: dict[str, Any] = {
+            "model": target_model,
+            "messages": [{"role": "user", "content": "Reply with OK only."}],
+            "max_completion_tokens": 32,
+        }
+    else:
+        req_body = {
+            "model": target_model,
+            "messages": [{"role": "user", "content": "Reply with OK only."}],
+            "max_tokens": 16,
+            "temperature": 0,
+        }
 
     t0 = time.perf_counter()
     try:
-        chat_resp = await client.post(chat_url, headers=headers, json=req_body, timeout=30.0)
-        # Newer reasoning / GPT-5 models may reject max_tokens or temperature=0
+        chat_resp = await client.post(chat_url, headers=headers, json=req_body, timeout=12.0)
+        # Fallback if endpoint rejects max_tokens / max_completion_tokens / temperature
         if chat_resp.status_code == 400 and (
-            "max_completion_tokens" in chat_resp.text or "temperature" in chat_resp.text
+            "max_completion_tokens" in chat_resp.text
+            or "max_tokens" in chat_resp.text
+            or "temperature" in chat_resp.text
         ):
             retry_body: dict[str, Any] = {
                 "model": target_model,
                 "messages": [{"role": "user", "content": "Reply with OK only."}],
-                "max_completion_tokens": 16,
             }
-            chat_resp = await client.post(chat_url, headers=headers, json=retry_body, timeout=30.0)
+            if is_reasoning_model:
+                retry_body["max_tokens"] = 16
+            else:
+                retry_body["max_completion_tokens"] = 32
+            chat_resp = await client.post(chat_url, headers=headers, json=retry_body, timeout=12.0)
     except httpx.HTTPError as exc:
         return (
             SmokeTestResult(
@@ -785,7 +807,7 @@ async def _smoke_test_gemini_native(
             f"{root}/{api_ver}/models",
             params={"pageSize": 200},
             headers=headers,
-            timeout=15.0,
+            timeout=8.0,
         )
     except httpx.HTTPError as exc:
         return (
@@ -848,7 +870,7 @@ async def _smoke_test_gemini_native(
 
     t0 = time.perf_counter()
     try:
-        gen_resp = await client.post(gen_url, headers=headers, json=gen_body, timeout=30.0)
+        gen_resp = await client.post(gen_url, headers=headers, json=gen_body, timeout=12.0)
     except httpx.HTTPError as exc:
         return (
             SmokeTestResult(
@@ -971,7 +993,10 @@ async def run_ai_provider_smoke_test(
     if not clean_key:
         raise ValueError("API Key 不能为空")
 
-    client_kwargs: dict[str, Any] = {"follow_redirects": True}
+    client_kwargs: dict[str, Any] = {
+        "follow_redirects": True,
+        "timeout": httpx.Timeout(12.0, connect=5.0),
+    }
     if transport is not None:
         client_kwargs["transport"] = transport
 

@@ -37,6 +37,7 @@ class SynthRequest(BaseModel):
     backend: str
     midi_path: str
     output_wav: str
+    synth_preset: str | None = None
     sample_rate: int = 44100
 
 
@@ -132,7 +133,24 @@ def render_fluidsynth(req: FluidSynthRequest) -> dict[str, str]:
     out_wav = Path(req.output_wav)
     out_wav.parent.mkdir(parents=True, exist_ok=True)
     proc = subprocess.run(
-        [fs_bin, "-ni", "-r", str(req.sample_rate), "-g", "0.8", "-F", str(out_wav), str(sf2), req.midi_path],
+        [
+            fs_bin,
+            "-ni",
+            "-r",
+            str(req.sample_rate),
+            "-g",
+            "0.8",
+            "-o",
+            "synth.reverb.room-size=0.3",
+            "-o",
+            "synth.reverb.level=0.22",
+            "-o",
+            "synth.chorus.active=no",
+            "-F",
+            str(out_wav),
+            str(sf2),
+            req.midi_path,
+        ],
         capture_output=True,
         text=True,
     )
@@ -151,6 +169,7 @@ def render_synth(req: SynthRequest) -> dict[str, str]:
                 "midi_path": req.midi_path,
                 "output_wav": req.output_wav,
                 "vst3_dir": "/usr/lib/vst3",
+                "synth_preset": req.synth_preset,
                 "sample_rate": req.sample_rate,
             }
         ),

@@ -1,4 +1,4 @@
-"""Thin HTTP wrapper for the isolated ML Worker container (Demucs v4 + Basic Pitch + ByteDance Piano + MR-MT3)."""
+"""Thin HTTP wrapper for the isolated ML Worker container (Demucs v4 + Transcription + faster-whisper + Seed-VC / RVC v2)."""
 
 from __future__ import annotations
 
@@ -6,12 +6,12 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-app = FastAPI(title="Musica ML Worker")
+app = FastAPI(title="Musica ML Worker v2.0")
 
 
 class SeparateRequest(BaseModel):
@@ -33,6 +33,21 @@ class TranscribeRequest(BaseModel):
     whisper_model: str = "small"
 
 
+class VocalConvertRequest(BaseModel):
+    job_id: str
+    engine: Literal["seed_vc", "rvc_v2"]
+    source_wav: str
+    output_wav: str
+    target_ref_wav: str | None = None
+    pth_path: str | None = None
+    index_path: str | None = None
+    f0_up_key: int = 0
+    formant_shift: float = 0.0
+    index_rate: float = 0.75
+    protect: float = 0.33
+    diffusion_steps: int = 25
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -45,7 +60,16 @@ def separate(req: SeparateRequest) -> dict[str, Any]:
     out_dir.mkdir(parents=True, exist_ok=True)
     tmp_dir = out_dir / "_demucs_raw"
 
-    cmd = ["/opt/venvs/demucs/bin/python", "-m", "demucs", "-n", req.model, "-o", str(tmp_dir), str(in_path)]
+    cmd = [
+        "/opt/venvs/demucs/bin/python",
+        "-m",
+        "demucs",
+        "-n",
+        req.model,
+        "-o",
+        str(tmp_dir),
+        str(in_path),
+    ]
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
         raise HTTPException(status_code=500, detail=f"Demucs failed: {proc.stderr[-500:]}")
@@ -64,7 +88,9 @@ def _run_spec(venv_py: str, script: str, spec: dict[str, Any], spec_file: Path) 
     if not Path(venv_py).exists():
         return False
     spec_file.write_text(json.dumps(spec), encoding="utf-8")
-    proc = subprocess.run([venv_py, script, "--spec", str(spec_file)], capture_output=True, text=True)
+    proc = subprocess.run(
+        [venv_py, script, "--spec", str(spec_file)], capture_output=True, text=True
+    )
     return proc.returncode == 0 and Path(spec["output_midi"]).exists()
 
 
@@ -146,7 +172,9 @@ def transcribe(req: TranscribeRequest) -> dict[str, Any]:
                         "model": req.whisper_model,
                         "device": "auto",
                         "language": req.lyrics_language,
-                        "initial_prompt": None if req.lyrics_hotwords else req.lyrics_initial_prompt,
+                        "initial_prompt": (
+                            None if req.lyrics_hotwords else req.lyrics_initial_prompt
+                        ),
                         "hotwords": req.lyrics_hotwords,
                     },
                     ensure_ascii=False,
@@ -165,4 +193,64 @@ def transcribe(req: TranscribeRequest) -> dict[str, Any]:
         else:
             warnings.append("ML Worker 容器未安装 faster-whisper，跳过自动歌词识别")
 
-    return {"midis": midis, "lyrics_asr": lyrics_asr_path, "metrics": metrics, "warnings": warnings}
+    return {
+        "midis": midis,
+        "lyrics_asr": lyrics_asr_path,
+        "metrics": metrics,
+        "warnings": warnings,
+    }
+
+
+@app.post("/convert-vocal")
+def convert_vocal(req: VocalConvertRequest) -> dict[str, Any]:
+    out_wav = Path(req.output_wav)
+    out_wav.parent.mkdir(parents=True, exist_ok=True)
+    spec_file = out_wav.with_suffix(".vc.spec.json")
+
+    if req.engine == "seed_vc":
+        py_bin = "/opt/venvs/seedvc/bin/python"
+        script = "/app/workers/ml_seedvc/run.py"
+        if not req.target_ref_wav:
+            raise HTTPException(status_code=400, detail="target_ref_wav is required for seed_vc")
+        spec: dict[str, Any] = {
+            "source_wav": req.source_wav,
+            "target_ref_wav": req.target_ref_wav,
+            "output_wav": req.output_wav,
+            "semi_tone_shift": req.f0_up_key,
+            "diffusion_steps": req.diffusion_steps,
+            "formant_shift": req.formant_shift,
+        }
+    else:
+        py_bin = "/opt/venvs/rvc/bin/python"
+        script = "/app/workers/ml_rvc/run.py"
+        if not req.pth_path:
+            raise HTTPException(status_code=400, detail="pth_path is required for rvc_v2")
+        spec = {
+            "source_wav": req.source_wav,
+            "pth_path": req.pth_path,
+            "index_path": req.index_path,
+            "output_wav": req.output_wav,
+            "f0_up_key": req.f0_up_key,
+            "index_rate": req.index_rate,
+            "protect": req.protect,
+            "formant_shift": req.formant_shift,
+        }
+
+    if not Path(py_bin).exists():
+        raise HTTPException(status_code=503, detail=f"{req.engine} worker venv not installed")
+
+    spec_file.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+    try:
+        proc = subprocess.run(
+            [py_bin, script, "--spec", str(spec_file)],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0 or not out_wav.exists():
+            raise HTTPException(
+                status_code=500,
+                detail=f"{req.engine} failed: {proc.stderr[-400:] or proc.stdout[-400:]}",
+            )
+        return {"output_wav": str(out_wav), "engine": req.engine}
+    finally:
+        spec_file.unlink(missing_ok=True)

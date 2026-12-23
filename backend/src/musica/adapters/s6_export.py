@@ -118,6 +118,18 @@ class ScoreExportAdapter(BaseAdapter):
         shutil.copy2(src_xml, final_xml)
         shutil.copy2(src_midi, final_midi)
 
+        # Sync user-selected GM programs from Studio/Mixer into exported MIDI
+        if ctx.manifest.track_timbres:
+            from musica.adapters.s7_remake import apply_gm_programs_to_midi
+
+            prog_map = {
+                tid.lower(): ov.gm_program
+                for tid, ov in ctx.manifest.track_timbres.items()
+                if ov.gm_program is not None
+            }
+            if prog_map:
+                await asyncio.to_thread(apply_gm_programs_to_midi, final_midi, prog_map)
+
         artifacts: dict[str, str] = {
             "musicxml": ctx.relpath(final_xml),
             "midi": ctx.relpath(final_midi),

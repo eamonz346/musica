@@ -1,4 +1,4 @@
-"""End-to-end API & 7-stage state machine tests in Mock mode (using REAL Stage 4 pretty_midi/music21)."""
+"""End-to-end API & 7-stage state machine tests (including v2.0 multi-version remake & Max Retry = 2)."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def _make_wav_bytes(duration: float = 2.0) -> bytes:
 
 @pytest.mark.asyncio
 async def test_e2e_single_ai_fail_patch_retry_then_pass(tmp_path: Path) -> None:
-    """Tests: Stage 1-4 -> Gemini Round 0 FAIL -> ScorePatch -> Round 1 PASS -> Parallel Stage 6 & 7."""
+    """Tests: Stage 1-4 -> Gemini Round 0 FAIL -> ScorePatch -> Round 1 PASS -> Parallel Stage 6 & 7 v1."""
     settings = Settings(
         MUSICA_DATA_DIR=tmp_path / "data",
         GEMINI_BASE_URL="https://gemini.mock.local",
@@ -56,9 +56,13 @@ async def test_e2e_single_ai_fail_patch_retry_then_pass(tmp_path: Path) -> None:
         assert manifest.ai_reports[1].verdict.value == "PASS"
         assert "musicxml" in manifest.exports
         assert "midi" in manifest.exports
+        assert "ustx" not in manifest.exports
         assert manifest.remake_output_relpath is not None
 
-        # Verify artifact endpoint serves MusicXML safely & rejects path traversal
+        versions_resp = await client.get(f"/api/v1/jobs/{job_id}/remake/versions")
+        assert versions_resp.status_code == 200
+        assert len(versions_resp.json()) == 1
+
         xml_resp = await client.get(f"/api/v1/jobs/{job_id}/artifacts/{manifest.exports['musicxml']}")
         assert xml_resp.status_code == 200
         assert b"<score-partwise" in xml_resp.content
@@ -68,8 +72,8 @@ async def test_e2e_single_ai_fail_patch_retry_then_pass(tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_e2e_gpt63a_then_human_patch_pass_and_stage7_override(tmp_path: Path) -> None:
-    """Tests: 3-choose-2 (gpt6.3a + Human) -> Human PATCH -> Round 1 -> Human PASS -> Stage 7 override remix."""
+async def test_e2e_gpt63a_then_human_patch_pass_and_multi_version_remake(tmp_path: Path) -> None:
+    """Tests: 3-choose-2 (gpt6.3a + Human) -> Human PATCH -> Round 1 -> Human PASS -> Create v2 Remake Version."""
     settings = Settings(
         MUSICA_DATA_DIR=tmp_path / "data",
         GPT63A_BASE_URL="https://gpt.mock.local/v1",
@@ -94,14 +98,11 @@ async def test_e2e_gpt63a_then_human_patch_pass_and_stage7_override(tmp_path: Pa
         assert len(manifest.ai_reports) == 1
         assert manifest.ai_reports[0].provider == "gpt63a"
 
-        # Fetch review package
         pkg_resp = await client.get(f"/api/v1/jobs/{job_id}/review")
         assert pkg_resp.status_code == 200
         pkg = pkg_resp.json()
-        assert pkg["ai_report"]["provider"] == "gpt63a"
         first_note = pkg["note_index"]["notes"][0]
 
-        # Human submits PATCH (applying AI suggestions + custom pitch shift)
         patch_resp = await client.post(
             f"/api/v1/jobs/{job_id}/review/submit",
             json={
@@ -120,12 +121,10 @@ async def test_e2e_gpt63a_then_human_patch_pass_and_stage7_override(tmp_path: Pa
         )
         assert patch_resp.status_code == 200
 
-        # Wait for Stage 4 re-quantization + Round 1 AI screening -> back to REVIEW_HUMAN_PENDING
         manifest = await orch.wait_until_idle(job_id)
         assert manifest.status == JobStatus.REVIEW_HUMAN_PENDING
         assert manifest.retry_round == 1
 
-        # Human approves PASS -> Stage 6 & 7 run in parallel -> COMPLETED
         pass_resp = await client.post(
             f"/api/v1/jobs/{job_id}/review/submit",
             json={"action": "PASS", "summary": "听感与指法确认通过"},
@@ -134,24 +133,33 @@ async def test_e2e_gpt63a_then_human_patch_pass_and_stage7_override(tmp_path: Pa
         manifest = await orch.wait_until_idle(job_id)
         assert manifest.status == JobStatus.COMPLETED
 
-        # Trigger Stage 7 fast override remix
-        remix_resp = await client.post(
-            f"/api/v1/jobs/{job_id}/remake",
+        # Create a second style remake version (WAV) without regressing job COMPLETED status
+        v1_list = (await client.get(f"/api/v1/jobs/{job_id}/remake/versions")).json()
+        assert len(v1_list) == 1
+        v2_plan = v1_list[0]["arrangement_plan"]
+        v2_plan["output_format"] = "wav"
+        v2_plan["transpose_semitones"] = -2
+
+        v2_resp = await client.post(
+            f"/api/v1/jobs/{job_id}/remake/versions",
             json={
-                "output_format": "wav",
-                "tracks": [{"track_id": "piano", "gain_db": -2.5, "eq_preset": "flat"}],
+                "version_name": "v2 · 降两度抒情版",
+                "timbre_mode": "manual",
+                "arrangement_plan": v2_plan,
+                "auto_render": True,
             },
         )
-        assert remix_resp.status_code == 200
+        assert v2_resp.status_code == 201
         manifest = await orch.wait_until_idle(job_id)
         assert manifest.status == JobStatus.COMPLETED
         assert manifest.remake_output_relpath is not None
         assert manifest.remake_output_relpath.endswith(".wav")
+        all_versions = (await client.get(f"/api/v1/jobs/{job_id}/remake/versions")).json()
+        assert len(all_versions) == 2
 
 
 @pytest.mark.asyncio
 async def test_e2e_max_retry_exhausted_falls_back_to_human(tmp_path: Path) -> None:
-    """Single AI fails all 3 rounds (0, 1, 2) -> Max Retry = 2 enforced -> falls back to human."""
     settings = Settings(
         MUSICA_DATA_DIR=tmp_path / "data",
         GEMINI_BASE_URL="https://gemini.mock.local",

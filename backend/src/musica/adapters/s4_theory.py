@@ -62,7 +62,7 @@ from musica.domain.patch import (
 
 _DEFAULT_PROGRAMS: dict[str, tuple[int, bool]] = {
     "piano": (0, False),
-    "vocals": (52, False),
+    "vocals": (4, False),  # Electric Piano 1 (clean melodic lead; avoids muddy GM 52 Choir Aahs)
     "bass": (33, False),   # Electric Bass (finger) - never overwrite with Basic Pitch default 4
     "guitar": (24, False),
     "drums": (0, True),

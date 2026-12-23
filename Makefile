@@ -23,7 +23,7 @@ setup-workers:
 	bash scripts/setup_workers.sh
 
 dev-backend:
-	cd backend && uv run uvicorn musica.main:app --reload --host 0.0.0.0 --port 8000
+	cd backend && uv run uvicorn musica.main:app --reload --timeout-graceful-shutdown 2 --host 0.0.0.0 --port 8000
 
 dev-frontend:
 	cd frontend && pnpm dev --host 0.0.0.0 --port 5173

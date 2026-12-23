@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  Wand2,
   X,
 } from "lucide-react";
 import {
@@ -24,6 +25,8 @@ import {
   type ReviewPolicy,
   type SeparationModel,
   type SystemCapabilities,
+  type TimbreMode,
+  type VocalEngine,
 } from "../api/client";
 
 interface PolicyOption {
@@ -123,7 +126,35 @@ export function CreateJobComposer({
   ]);
   const [remakeEnabled, setRemakeEnabled] = useState(true);
   const [remakeFormat, setRemakeFormat] = useState<RemakeOutputFormat>("flac");
-  const [confidenceThreshold, setConfidenceThreshold] = useState(0.65);
+  const [timbreMode, setTimbreMode] = useState<TimbreMode>("manual");
+  const [vocalEngine, setVocalEngine] = useState<VocalEngine>("seed_vc");
+  const [stylePrompt, setStylePrompt] = useState("");
+  const [remakeAiProvider, setRemakeAiProvider] = useState<AIProviderId>("gemini");
+  const [soundfontId, setSoundfontId] = useState<string>("musescore_general");
+
+  const availableSoundfonts = capabilities?.available_soundfonts ?? [];
+  const geminiReady = Boolean(capabilities?.ai_providers?.gemini);
+  const gptReady = Boolean(capabilities?.ai_providers?.gpt63a);
+  const anyAiReady = geminiReady || gptReady;
+
+  useEffect(() => {
+    const first = availableSoundfonts[0];
+    if (first && !availableSoundfonts.includes(soundfontId)) {
+      setSoundfontId(first);
+    }
+  }, [availableSoundfonts, soundfontId]);
+
+  useEffect(() => {
+    if (remakeAiProvider === "gemini" && !geminiReady && gptReady) {
+      setRemakeAiProvider("gpt63a");
+    } else if (remakeAiProvider === "gpt63a" && !gptReady && geminiReady) {
+      setRemakeAiProvider("gemini");
+    }
+    if (!anyAiReady && timbreMode !== "manual") {
+      setTimbreMode("manual");
+    }
+  }, [geminiReady, gptReady, anyAiReady, remakeAiProvider, timbreMode]);
+
   const [engravingProfile, setEngravingProfile] = useState<EngravingProfile>("clean");
   const [lyricsEnabled, setLyricsEnabled] = useState(true);
   const [lyricsLanguage, setLyricsLanguage] = useState<string>("");
@@ -147,11 +178,21 @@ export function CreateJobComposer({
         },
         remake: {
           enabled: remakeEnabled,
+          version_name:
+            timbreMode === "manual"
+              ? "v1 · 风格重制初版"
+              : `v1 · ${stylePrompt.trim().slice(0, 18) || "AI 风格配器版"}`,
+          timbre_mode: timbreMode,
+          style_prompt: stylePrompt.trim(),
+          ai_provider: timbreMode === "manual" ? null : remakeAiProvider,
+          vocal_engine: vocalEngine,
+          transpose_semitones: 0,
+          bpm_scale: 1.0,
+          humanize_style: "natural",
           output_format: remakeFormat,
           target_lufs: -14.0,
-          confidence_threshold: confidenceThreshold,
-          force_fallback_tracks: ["vocals"],
-          soundfont_id: capabilities?.available_soundfonts?.[0] ?? "musescore_general",
+          soundfont_id:
+            soundfontId || capabilities?.available_soundfonts?.[0] || "musescore_general",
         },
       });
     },
@@ -178,13 +219,9 @@ export function CreateJobComposer({
     );
   };
 
-  const geminiReady = Boolean(capabilities?.ai_providers?.gemini);
-  const gptReady = Boolean(capabilities?.ai_providers?.gpt63a);
-  const anyAiReady = geminiReady || gptReady;
   const activePolicyMeta = ALL_POLICIES.find((p) => p.id === policy);
   const fileExt = file?.name.includes(".") ? file.name.split(".").pop()?.toUpperCase() : "AUDIO";
 
-  // Reset selected policy to human_only if user clears the currently selected AI provider
   useEffect(() => {
     if (!capabilities) return;
     const needed = activePolicyMeta?.needsAi;
@@ -275,7 +312,6 @@ export function CreateJobComposer({
     );
   };
 
-  /* 1. Audio Upload Card */
   const uploadSection = (
     <section className="surface-card rounded-2xl p-4 sm:p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -364,12 +400,11 @@ export function CreateJobComposer({
                   点击选择音频文件，或直接拖拽到此处
                 </div>
                 <div className="mt-1 text-xs text-[var(--text-muted)]">
-                  自动重采样至 44.1kHz 并提取全局节拍与速度网格，支持最长完整曲目
+                  自动重采样至 44.1kHz 并提取全局节拍与乐句网格，完成后支持无限多版本换声重制
                 </div>
               </div>
             </div>
 
-            {/* Subtle studio waveform accent */}
             <div
               className="mt-4 hidden h-9 items-end gap-[3px] opacity-40 transition group-hover:opacity-75 sm:mt-0 sm:flex"
               aria-hidden="true"
@@ -397,7 +432,6 @@ export function CreateJobComposer({
     </section>
   );
 
-  /* 2. Review Policy Card — Symmetrical 3 + 2 Grid (Zero orphan cards!) */
   const policySection = (
     <section className="surface-card flex flex-1 flex-col justify-between rounded-2xl p-4 sm:p-5">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
@@ -426,7 +460,6 @@ export function CreateJobComposer({
         </div>
       </div>
 
-      {/* Group 1: 三选一 (Exact 3-column symmetrical row) */}
       <div>
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)]">
@@ -439,7 +472,6 @@ export function CreateJobComposer({
         </div>
       </div>
 
-      {/* Group 2: 人机三选二 (Exact 2-column symmetrical row) */}
       <div className="mt-3.5 border-t pt-3.5">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold tracking-wide text-[var(--text-secondary)]">
@@ -454,7 +486,6 @@ export function CreateJobComposer({
     </section>
   );
 
-  /* 3. Engraving & Hybrid Lyrics Card — Clean structured rows */
   const lyricsSection = (
     <section className="surface-card rounded-2xl p-4 sm:p-5">
       <div className="mb-3.5 flex items-center justify-between gap-2">
@@ -487,7 +518,6 @@ export function CreateJobComposer({
         </label>
       </div>
 
-      {/* Engraving Profile Selector */}
       <div className="rounded-xl border bg-[var(--bg-subtle)]/55 p-3">
         <div className="mb-2 flex items-center justify-between">
           <span className="text-[11px] font-semibold text-[var(--text-primary)]">
@@ -523,7 +553,6 @@ export function CreateJobComposer({
         </div>
       </div>
 
-      {/* Hybrid Lyrics Options */}
       {lyricsEnabled ? (
         <div className="mt-3 space-y-2.5">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -581,7 +610,7 @@ export function CreateJobComposer({
           </div>
 
           <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
-            自动识别人声并对齐到音符下方；参考歌词仅用于纠正同音字与专有名词，时间轴始终以实际演唱为准。
+            以 faster-whisper 识别为真实演唱时间轴骨架，参考歌词仅做拼音软纠偏，绝不错位强贴。
           </p>
 
           {showRefLyrics && (
@@ -590,7 +619,7 @@ export function CreateJobComposer({
                 rows={3}
                 value={referenceLyrics}
                 onChange={(e) => setReferenceLyrics(e.target.value)}
-                placeholder="可选：粘贴纯文本歌词或带 [00:12.34] 时间戳的 LRC（自动过滤词曲信息与段落标签）…"
+                placeholder="可选：粘贴纯文本歌词或带 [00:12.34] 时间戳的 LRC…"
                 className="w-full rounded-xl border bg-[var(--bg-subtle)]/60 p-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
               />
               {referenceLyrics.trim() && (
@@ -615,7 +644,13 @@ export function CreateJobComposer({
     </section>
   );
 
-  /* 4. Pipeline & Mixing Parameters Card (Always shows tidy 2x2 summary + expandable controls) */
+  const modeSummaryLabel =
+    timbreMode === "manual"
+      ? "手动配器 · 100% 重合成"
+      : timbreMode === "ai_auto"
+        ? `AI 自动直出 (${remakeAiProvider === "gemini" ? "Gemini" : "GPT"})`
+        : `AI 出草案待审 (${remakeAiProvider === "gemini" ? "Gemini" : "GPT"})`;
+
   const advancedSection = (
     <section className="surface-card overflow-hidden rounded-2xl">
       <button
@@ -627,7 +662,7 @@ export function CreateJobComposer({
           <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent-soft)] font-mono text-[10px] font-bold text-[var(--accent)]">
             04
           </span>
-          流水线与混音参数
+          流水线与 v2.0 首版风格重制设置
         </span>
         <span className="inline-flex items-center gap-1 rounded-lg border bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
           <Settings2 className="h-3 w-3" />
@@ -640,7 +675,6 @@ export function CreateJobComposer({
         </span>
       </button>
 
-      {/* Compact 2x2 Parameter Summary Grid when collapsed */}
       {!showAdvanced ? (
         <div className="grid grid-cols-2 gap-2 border-t bg-[var(--bg-subtle)]/35 px-4 py-3 sm:px-5">
           <div className="rounded-lg border bg-[var(--bg-surface)] px-2.5 py-2">
@@ -662,11 +696,9 @@ export function CreateJobComposer({
             </div>
           </div>
           <div className="rounded-lg border bg-[var(--bg-surface)] px-2.5 py-2">
-            <div className="text-[10px] text-[var(--text-muted)]">阶段 7 重制</div>
-            <div className="mt-0.5 truncate font-mono text-[11px] font-semibold text-[var(--text-primary)] tabular-nums">
-              {remakeEnabled
-                ? `${remakeFormat.toUpperCase()} · 阈值 ${confidenceThreshold.toFixed(2)}`
-                : "已关闭"}
+            <div className="text-[10px] text-[var(--text-muted)]">v2.0 首版重制</div>
+            <div className="mt-0.5 truncate text-[11px] font-semibold text-[var(--text-primary)]">
+              {remakeEnabled ? `${remakeFormat.toUpperCase()} · ${modeSummaryLabel}` : "暂不随流水线生成"}
             </div>
           </div>
         </div>
@@ -726,11 +758,18 @@ export function CreateJobComposer({
             </div>
           </div>
 
-          <div className="rounded-xl border bg-[var(--bg-subtle)]/50 p-3">
+          {/* v2.0 Initial Stage 7 Stylized Remake Configuration */}
+          <div className="rounded-xl border bg-[var(--bg-subtle)]/50 p-3.5 sm:col-span-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[var(--text-primary)]">
-                混合重制 (-14 LUFS)
-              </span>
+              <div>
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                  <Wand2 className="h-3.5 w-3.5 text-[var(--accent)]" />
+                  阶段 7 · v2.0 首版风格化重制（乐器 100% 重合成 + 人声换声）
+                </div>
+                <p className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                  已取消低置信度原轨回退；任务完成后还可在重制工作台随时新建多套不同风格/声线版本
+                </p>
+              </div>
               <button
                 type="button"
                 role="switch"
@@ -747,57 +786,178 @@ export function CreateJobComposer({
                 />
               </button>
             </div>
+
             {remakeEnabled && (
-              <div className="mt-2.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[var(--text-secondary)]">格式</span>
-                <div className="inline-flex rounded-lg border bg-[var(--bg-surface)] p-0.5">
-                  {(["flac", "wav", "mp3"] as RemakeOutputFormat[]).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setRemakeFormat(f)}
-                      className={`rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase transition ${
-                        remakeFormat === f
-                          ? "bg-[var(--accent)] text-white"
-                          : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                      }`}
+              <div className="mt-3 space-y-2.5 border-t pt-3">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => setTimbreMode("manual")}
+                    className={`rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                      timbreMode === "manual"
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+                        : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <div>① 默认新音色直出</div>
+                    <div className="mt-0.5 text-[10px] font-normal opacity-80">
+                      录音室 SFZ + Seed-VC 换声
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!anyAiReady) {
+                        onOpenAiConfig?.("gemini");
+                        return;
+                      }
+                      setTimbreMode("ai_auto");
+                    }}
+                    className={`rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                      timbreMode === "ai_auto"
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+                        : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <div>② AI 按风格自动直出</div>
+                    <div className="mt-0.5 text-[10px] font-normal opacity-80">
+                      {anyAiReady ? "大模型选音色并直接渲染" : "需先配置 AI 模型"}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!anyAiReady) {
+                        onOpenAiConfig?.("gemini");
+                        return;
+                      }
+                      setTimbreMode("ai_draft_then_human");
+                    }}
+                    className={`rounded-lg border px-2.5 py-2 text-left text-xs transition ${
+                      timbreMode === "ai_draft_then_human"
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-[var(--accent)]"
+                        : "bg-[var(--bg-surface)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    <div>③ AI 出草案→人工微调</div>
+                    <div className="mt-0.5 text-[10px] font-normal opacity-80">
+                      {anyAiReady ? "生成配器草案后待确认渲染" : "需先配置 AI 模型"}
+                    </div>
+                  </button>
+                </div>
+
+                {timbreMode !== "manual" && (
+                  <div className="space-y-2 rounded-lg border bg-[var(--bg-surface)] p-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                        配器大模型（单 AI 严格互斥 · 无本地模板降级）
+                      </span>
+                      <div className="inline-flex rounded-lg border bg-[var(--bg-subtle)] p-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          disabled={!geminiReady}
+                          onClick={() => setRemakeAiProvider("gemini")}
+                          className={`rounded-md px-2.5 py-0.5 font-semibold transition disabled:opacity-40 ${
+                            remakeAiProvider === "gemini"
+                              ? "bg-[var(--accent)] text-white"
+                              : "text-[var(--text-secondary)]"
+                          }`}
+                        >
+                          Gemini
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!gptReady}
+                          onClick={() => setRemakeAiProvider("gpt63a")}
+                          className={`rounded-md px-2.5 py-0.5 font-semibold transition disabled:opacity-40 ${
+                            remakeAiProvider === "gpt63a"
+                              ? "bg-[var(--accent)] text-white"
+                              : "text-[var(--text-secondary)]"
+                          }`}
+                        >
+                          GPT
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      value={stylePrompt}
+                      onChange={(e) => setStylePrompt(e.target.value)}
+                      placeholder="输入目标重制风格（如：国风二胡主奏 + 清音吉他 / 复古 Lo-fi 摇摆电钢女声）…"
+                      className="w-full rounded-lg border bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-border)] focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[10px] text-[var(--text-muted)]">
+                      首版人声处理引擎
+                    </label>
+                    <select
+                      value={vocalEngine}
+                      onChange={(e) => setVocalEngine(e.target.value as VocalEngine)}
+                      className="w-full rounded-lg border bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-[var(--text-primary)]"
                     >
-                      {f}
-                    </button>
-                  ))}
+                      <option value="seed_vc">Seed-VC 零样本换声</option>
+                      <option value="rvc_v2">RVC v2 模型换声</option>
+                      <option value="instrument_lead">器乐主奏（纯音乐改编）</option>
+                      <option value="manual_original">手动保留原人声干声</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[10px] text-[var(--text-muted)]">
+                      默认 GM 兜底音色库
+                    </label>
+                    <select
+                      value={soundfontId}
+                      onChange={(e) => setSoundfontId(e.target.value)}
+                      className="w-full rounded-lg border bg-[var(--bg-surface)] px-2 py-1.5 text-xs text-[var(--text-primary)]"
+                    >
+                      {(availableSoundfonts.length > 0
+                        ? availableSoundfonts
+                        : ["musescore_general"]
+                      ).map((sf) => (
+                        <option key={sf} value={sf}>
+                          {sf === "musescore_general" ? "MuseScore General" : sf}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block text-[10px] text-[var(--text-muted)]">
+                      成品编码格式 (-14 LUFS)
+                    </label>
+                    <div className="grid grid-cols-3 rounded-lg border bg-[var(--bg-surface)] p-0.5">
+                      {(["flac", "wav", "mp3"] as RemakeOutputFormat[]).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => setRemakeFormat(f)}
+                          className={`rounded-md py-1 text-[10px] font-semibold uppercase transition ${
+                            remakeFormat === f
+                              ? "bg-[var(--accent)] text-white"
+                              : "text-[var(--text-secondary)]"
+                          }`}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
-          </div>
-
-          <div className="rounded-xl border bg-[var(--bg-subtle)]/50 p-3">
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-[var(--text-primary)]">
-                合成回退阈值
-              </span>
-              <span className="rounded border bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-primary)] tabular-nums">
-                {confidenceThreshold.toFixed(2)}
-              </span>
-            </div>
-            <input
-              type="range"
-              min={0.3}
-              max={0.95}
-              step={0.05}
-              value={confidenceThreshold}
-              onChange={(e) => setConfidenceThreshold(Number(e.target.value))}
-              className="studio-slider w-full"
-            />
-            <div className="mt-1 text-[10px] text-[var(--text-muted)]">
-              低于此置信度的分轨自动保留原轨
-            </div>
           </div>
         </div>
       )}
     </section>
   );
 
-  /* 5. Launch Action Card (Always above the fold in right column!) */
   const launchSection = (
     <section className="surface-card rounded-2xl p-4">
       <div className="mb-3 flex items-center justify-between gap-2 text-xs">
@@ -830,7 +990,7 @@ export function CreateJobComposer({
         className="btn-accent inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none"
       >
         <Sparkles className="h-4 w-4" />
-        {createMutation.isPending ? "正在上传并入队…" : "启动 7 阶段自动扒谱与混合重制"}
+        {createMutation.isPending ? "正在上传并入队…" : "启动全链路扒谱与 v2.0 风格化重制"}
       </button>
     </section>
   );

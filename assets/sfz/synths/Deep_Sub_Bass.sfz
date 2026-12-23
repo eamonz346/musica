@@ -1,0 +1,23 @@
+// CC0 1.0 - Deep Sub Bass (SFZ v2 built-in wavetable oscillator)
+<global>
+ampeg_attack=0.008
+ampeg_decay=0.3
+ampeg_sustain=85
+ampeg_release=0.18
+fil_type=lpf_2p
+cutoff=420
+resonance=1.2
+
+<group>
+sample=*sine
+volume=-4
+<region>
+lokey=21
+hikey=72
+
+<group>
+sample=*triangle
+volume=-11
+<region>
+lokey=21
+hikey=72

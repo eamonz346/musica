@@ -1,24 +1,29 @@
-"""Job, Stage, Capability, and Hybrid Remake domain models."""
+"""Job, Stage, Capability, and v2.0 Stylized Multi-Version Remake domain models."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from musica.domain.enums import (
     EngravingProfile,
     ExportFormat,
+    HumanizeStyle,
     IsolationMode,
     JobStatus,
     MaxRetryExhaustedAction,
     MultiTrackEngine,
     RemakeOutputFormat,
+    RemakeVersionStatus,
+    ReverbPreset,
     ReviewPolicy,
     SeparationModel,
     SynthBackend,
+    TimbreMode,
     TrackRoute,
+    VocalEngine,
 )
 from musica.domain.patch import AIReviewReport, NoteIndex
 
@@ -28,11 +33,20 @@ def utc_now_iso() -> str:
 
 
 class RemakeConfig(BaseModel):
+    """Initial v1 Remake configuration stored on JobConfig."""
+
     enabled: bool = True
+    version_name: str = Field(default="v1 · 风格重制初版", max_length=120)
+    timbre_mode: TimbreMode = TimbreMode.MANUAL
+    style_prompt: str = Field(default="", max_length=1000)
+    ai_provider: Literal["gemini", "gpt63a"] | None = None
+    vocal_engine: VocalEngine = VocalEngine.SEED_VC
+    vocal_model_or_ref: str | None = None
+    transpose_semitones: int = Field(default=0, ge=-12, le=12)
+    bpm_scale: float = Field(default=1.0, ge=0.85, le=1.25)
+    humanize_style: HumanizeStyle = HumanizeStyle.NATURAL
     output_format: RemakeOutputFormat = RemakeOutputFormat.FLAC
     target_lufs: float = Field(default=-14.0, ge=-24.0, le=-6.0)
-    confidence_threshold: float = Field(default=0.65, ge=0.0, le=1.0)
-    force_fallback_tracks: list[str] = Field(default_factory=lambda: ["vocals"])
     soundfont_id: str = "musescore_general"
 
 
@@ -80,11 +94,23 @@ class JobConfig(BaseModel):
     lyrics: LyricsConfig = Field(default_factory=LyricsConfig)
     remake: RemakeConfig = Field(default_factory=RemakeConfig)
 
+    @field_validator("export_formats", mode="before")
+    @classmethod
+    def drop_retired_export_formats(cls, value: Any) -> Any:
+        if isinstance(value, list):
+            return [item for item in value if item != "ustx"]
+        return value
+
     @model_validator(mode="after")
     def validate_xor_policy(self) -> JobConfig:
-        # ReviewPolicy enum already guarantees Gemini XOR gpt63a; keep explicit invariant check.
         if self.review_policy not in set(ReviewPolicy):
             raise ValueError(f"Unsupported review policy: {self.review_policy}")
+        if (
+            self.remake.enabled
+            and self.remake.timbre_mode in (TimbreMode.AI_AUTO, TimbreMode.AI_DRAFT_THEN_HUMAN)
+            and self.remake.ai_provider not in (None, "gemini", "gpt63a")
+        ):
+            raise ValueError(f"Unsupported remake AI provider: {self.remake.ai_provider}")
         return self
 
 
@@ -137,47 +163,163 @@ class ReviewPackage(BaseModel):
     ai_report: AIReviewReport | None = None
 
 
-class TrackRemakeEntry(BaseModel):
+class VocalVCParams(BaseModel):
+    """Singing Voice Conversion parameters for RVC v2 / Seed-VC."""
+
+    f0_up_key: int = Field(default=0, ge=-24, le=24)
+    formant_shift: float = Field(default=0.0, ge=-2.0, le=2.0)
+    index_rate: float = Field(default=0.75, ge=0.0, le=1.0)
+    protect: float = Field(default=0.33, ge=0.0, le=0.5)
+    diffusion_steps: int = Field(default=25, ge=4, le=50)
+
+
+def _normalize_legacy_track_route(value: Any) -> Any:
+    if value == "original_stem_fallback":
+        return TrackRoute.MANUAL_ORIGINAL.value
+    if value in ("svs_singer", "svs_diffsinger"):
+        return TrackRoute.VOCAL_SEED_VC.value
+    return value
+
+
+class TrackArrangementEntry(BaseModel):
+    """v2.0 per-track timbre, voice conversion, spatial pan, reverb, EQ, and gain specification."""
+
     track_id: str
     route: TrackRoute
-    confidence: float = Field(default=0.8, ge=0.0, le=1.0)
+
+    @field_validator("route", mode="before")
+    @classmethod
+    def normalize_route(cls, value: Any) -> Any:
+        return _normalize_legacy_track_route(value)
     reason: str = ""
+    keep_original_stem: bool = False
     gm_program: int = Field(default=0, ge=0, le=127)
     is_drum: bool = False
     soundfont_id: str = "musescore_general"
     synth_backend: SynthBackend | None = None
     synth_preset: str | None = None
+    vocal_model_or_ref: str | None = None
+    vc_params: VocalVCParams = Field(default_factory=VocalVCParams)
     source_stem_relpath: str | None = None
     midi_relpath: str | None = None
     rendered_relpath: str | None = None
     gain_db: float = Field(default=0.0, ge=-24.0, le=12.0)
+    pan: float = Field(default=0.0, ge=-1.0, le=1.0)
+    reverb_preset: ReverbPreset = ReverbPreset.ROOM
+    reverb_mix: float = Field(default=0.18, ge=0.0, le=0.85)
     eq_preset: str = "flat"
     muted: bool = False
 
 
-class TrackRemakePlan(BaseModel):
+class RemakeArrangementPlan(BaseModel):
+    """v2.0 complete stylized arrangement plan stored per remake version."""
+
+    version_name: str = Field(default="v1 · 风格重制版", max_length=120)
+    style_prompt: str = Field(default="", max_length=1000)
+    rationale: str = ""
+    timbre_mode: TimbreMode = TimbreMode.MANUAL
+    ai_provider: Literal["gemini", "gpt63a"] | None = None
+    vocal_engine: VocalEngine = VocalEngine.SEED_VC
+    vocal_model_or_ref: str | None = None
+    transpose_semitones: int = Field(default=0, ge=-12, le=12)
+    bpm_scale: float = Field(default=1.0, ge=0.85, le=1.25)
+    humanize_style: HumanizeStyle = HumanizeStyle.NATURAL
     sample_rate: int = 44100
-    target_lufs: float = -14.0
+    target_lufs: float = Field(default=-14.0, ge=-24.0, le=-6.0)
     output_format: RemakeOutputFormat = RemakeOutputFormat.FLAC
-    tracks: list[TrackRemakeEntry] = Field(default_factory=list)
+    tracks: list[TrackArrangementEntry] = Field(default_factory=list)
+
+
+class RemakeVersionRecord(BaseModel):
+    """Persistent multi-version remake record mirroring SQLite remake_versions table."""
+
+    version_id: str
+    job_id: str
+    version_name: str
+    timbre_mode: TimbreMode
+    vocal_engine: VocalEngine
+    vocal_model_or_ref: str | None = None
+    style_prompt: str = ""
+    ai_provider: Literal["gemini", "gpt63a"] | None = None
+    transpose_semitones: int = 0
+    bpm_scale: float = 1.0
+    humanize_style: HumanizeStyle = HumanizeStyle.NATURAL
+    arrangement_plan: RemakeArrangementPlan
+    output_format: RemakeOutputFormat = RemakeOutputFormat.FLAC
+    output_relpath: str | None = None
+    measured_lufs: float | None = None
+    status: RemakeVersionStatus = RemakeVersionStatus.DRAFT
+    warnings: list[str] = Field(default_factory=list)
+    error_message: str | None = None
+    created_at: str = Field(default_factory=utc_now_iso)
+    updated_at: str = Field(default_factory=utc_now_iso)
+
+
+class AIRemakeSuggestRequest(BaseModel):
+    """Request external AI (Gemini XOR GPT) to craft a RemakeArrangementPlan from TimbreCatalog."""
+
+    ai_provider: Literal["gemini", "gpt63a"]
+    style_prompt: str = Field(min_length=1, max_length=1000)
+    version_name: str | None = Field(default=None, max_length=120)
+    preferred_vocal_engine: VocalEngine | None = None
+    output_format: RemakeOutputFormat = RemakeOutputFormat.FLAC
+
+
+class CreateRemakeVersionRequest(BaseModel):
+    """Create a new Stage 7 remake version (manual, AI auto, or AI draft then human)."""
+
+    version_name: str = Field(default="新风格版本", max_length=120)
+    timbre_mode: TimbreMode = TimbreMode.MANUAL
+    style_prompt: str = Field(default="", max_length=1000)
+    ai_provider: Literal["gemini", "gpt63a"] | None = None
+    arrangement_plan: RemakeArrangementPlan | None = None
+    auto_render: bool = True
+
+
+class UpdateRemakeVersionRequest(BaseModel):
+    """Update a DRAFT (or re-render an existing) remake version's arrangement plan and render."""
+
+    version_name: str | None = Field(default=None, max_length=120)
+    arrangement_plan: RemakeArrangementPlan
+    trigger_render: bool = True
 
 
 class TrackOverride(BaseModel):
     track_id: str
     route: TrackRoute | None = None
+
+    @field_validator("route", mode="before")
+    @classmethod
+    def normalize_route(cls, value: Any) -> Any:
+        return _normalize_legacy_track_route(value)
+    keep_original_stem: bool | None = None
     gm_program: int | None = Field(default=None, ge=0, le=127)
+    soundfont_id: str | None = None
     synth_backend: SynthBackend | None = None
+    synth_preset: str | None = None
+    vocal_model_or_ref: str | None = None
+    vc_params: VocalVCParams | None = None
     gain_db: float | None = Field(default=None, ge=-24.0, le=12.0)
+    pan: float | None = Field(default=None, ge=-1.0, le=1.0)
+    reverb_preset: ReverbPreset | None = None
+    reverb_mix: float | None = Field(default=None, ge=0.0, le=0.85)
     eq_preset: str | None = None
     muted: bool | None = None
 
 
-class RemakeOverrideRequest(BaseModel):
-    """Fast Stage 7 re-mix payload allowing per-track routing/gain/EQ overrides."""
+class TrackTimbreUpdateRequest(BaseModel):
+    """Persist default per-track timbre preferences on manifest and sync exported MIDI."""
 
-    output_format: RemakeOutputFormat | None = None
-    target_lufs: float | None = Field(default=None, ge=-24.0, le=-6.0)
     tracks: list[TrackOverride] = Field(default_factory=list)
+
+
+class MidiPreviewRequest(BaseModel):
+    """Render fast preview (15s snippet or full score MIDI verification) with selected arrangement."""
+
+    arrangement_plan: RemakeArrangementPlan | None = None
+    tracks: list[TrackOverride] = Field(default_factory=list)
+    solo_track_id: str | None = None
+    max_duration_sec: float | None = Field(default=16.0, ge=3.0, le=300.0)
 
 
 class StageRecord(BaseModel):
@@ -207,8 +349,18 @@ class JobManifest(BaseModel):
     config: JobConfig
     stages: dict[str, StageRecord] = Field(default_factory=dict)
     ai_reports: list[AIReviewReport] = Field(default_factory=list)
-    remake_plan: TrackRemakePlan | None = None
+    track_timbres: dict[str, TrackOverride] = Field(default_factory=dict)
+    custom_vocal_relpath: str | None = None
+    active_remake_version_id: str | None = None
+    remake_plan: RemakeArrangementPlan | None = None
     exports: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("exports", mode="before")
+    @classmethod
+    def drop_retired_exports(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {k: v for k, v in value.items() if k != "ustx"}
+        return value
     remake_output_relpath: str | None = None
     warnings: list[str] = Field(default_factory=list)
     error_code: str | None = None
@@ -244,12 +396,14 @@ class SystemCapabilities(BaseModel):
     ai_providers: dict[str, bool] = Field(default_factory=dict)
     ai_provider_models: dict[str, str] = Field(default_factory=dict)
     available_soundfonts: list[str] = Field(default_factory=list)
+    rvc_available: bool = False
+    seed_vc_available: bool = False
     adapters: list[AdapterHealth] = Field(default_factory=list)
 
 
 class JobEvent(BaseModel):
     job_id: str
-    event_type: str  # status | progress | stage_done | review_ready | warning | error | completed
+    event_type: str  # status | progress | stage_done | review_ready | remake_version | warning | error | completed
     status: JobStatus
     stage: int
     progress: float

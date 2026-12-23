@@ -16,6 +16,7 @@ from musica.adapters.s7_remake import HybridRemakeAdapter, find_soundfonts
 from musica.ai_providers import AIProviderStore
 from musica.config import Settings
 from musica.domain.models import SystemCapabilities
+from musica.timbre_service import build_timbre_catalog
 
 
 def _probe_gpu() -> tuple[bool, str | None]:
@@ -80,11 +81,14 @@ class AdapterRegistry:
         if gpt_cfg.model:
             ai_provider_models["gpt63a"] = gpt_cfg.model
         sfs = sorted(find_soundfonts(settings).keys())
+        cat = build_timbre_catalog(settings)
         return SystemCapabilities(
             gpu_available=gpu_ok,
             gpu_name=gpu_name,
             ai_providers=ai_providers,
             ai_provider_models=ai_provider_models,
             available_soundfonts=sfs,
+            rvc_available=cat.rvc_available,
+            seed_vc_available=cat.seed_vc_available,
             adapters=adapters,
         )

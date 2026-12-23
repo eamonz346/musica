@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, field
 
 from fastapi import Request
 
@@ -23,6 +24,7 @@ class AppContainer:
     events: EventBus
     registry: AdapterRegistry
     orchestrator: PipelineOrchestrator
+    shutdown_event: asyncio.Event = field(default_factory=asyncio.Event)
 
 
 def build_container(
@@ -34,7 +36,7 @@ def build_container(
     ai_store = AIProviderStore(settings.db_path)
     events = EventBus()
     registry = AdapterRegistry(adapter_overrides=adapter_overrides, ai_store=ai_store)
-    orchestrator = PipelineOrchestrator(settings, repo, events, registry)
+    orchestrator = PipelineOrchestrator(settings, repo, events, registry, ai_store=ai_store)
     return AppContainer(
         settings=settings,
         repo=repo,

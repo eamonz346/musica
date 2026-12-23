@@ -1,0 +1,25 @@
+// CC0 1.0 - Classic Saw Lead (SFZ v2 built-in wavetable oscillator)
+<global>
+ampeg_attack=0.015
+ampeg_decay=0.25
+ampeg_sustain=80
+ampeg_release=0.22
+fil_type=lpf_2p
+cutoff=3200
+resonance=2.5
+
+<group>
+sample=*saw
+tune=-5
+volume=-9
+<region>
+lokey=36
+hikey=108
+
+<group>
+sample=*saw
+tune=5
+volume=-9
+<region>
+lokey=36
+hikey=108

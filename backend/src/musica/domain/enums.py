@@ -1,4 +1,4 @@
-"""Core enumerations enforcing pipeline states, XOR review policy, and isolation boundaries."""
+"""Core enumerations enforcing pipeline states, XOR review policy, v2.0 remake modes, and isolation boundaries."""
 
 from __future__ import annotations
 
@@ -85,10 +85,57 @@ class RemakeOutputFormat(StrEnum):
     MP3 = "mp3"
 
 
+class TimbreMode(StrEnum):
+    """v2.0 Stage 7 timbre & voice arrangement mode."""
+
+    MANUAL = "manual"
+    AI_AUTO = "ai_auto"
+    AI_DRAFT_THEN_HUMAN = "ai_draft_then_human"
+
+
+class VocalEngine(StrEnum):
+    """v2.0 vocal remake engine (replaces DiffSinger SVS)."""
+
+    RVC_V2 = "rvc_v2"
+    SEED_VC = "seed_vc"
+    INSTRUMENT_LEAD = "instrument_lead"
+    MANUAL_ORIGINAL = "manual_original"
+
+
+class HumanizeStyle(StrEnum):
+    """v2.0 stylized MIDI performance humanization presets."""
+
+    NATURAL = "natural"
+    LOFI_SWING = "lofi_swing"
+    TIGHT_GROOVE = "tight_groove"
+    EXPRESSIVE_BALLAD = "expressive_ballad"
+
+
+class ReverbPreset(StrEnum):
+    """v2.0 per-track stereo impulse-response convolution reverb spaces."""
+
+    DRY = "dry"
+    ROOM = "room"
+    PLATE = "plate"
+    HALL = "hall"
+    LOFI_AMBIENT = "lofi_ambient"
+
+
+class RemakeVersionStatus(StrEnum):
+    """Independent lifecycle state for each row in remake_versions."""
+
+    DRAFT = "DRAFT"
+    RENDERING = "RENDERING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
 class TrackRoute(StrEnum):
-    FLUIDSYNTH = "fluidsynth"
     SYNTH_ENGINE = "synth_engine"
-    ORIGINAL_STEM_FALLBACK = "original_stem_fallback"
+    FLUIDSYNTH = "fluidsynth"
+    VOCAL_RVC = "vocal_rvc"
+    VOCAL_SEED_VC = "vocal_seed_vc"
+    MANUAL_ORIGINAL = "manual_original"
 
 
 class SynthBackend(StrEnum):
@@ -119,6 +166,8 @@ class ErrorCode(StrEnum):
     GPU_OOM = "ERR_GPU_OOM"
     AI_PROVIDER_UNCONFIGURED = "ERR_AI_PROVIDER_UNCONFIGURED"
     AI_PROVIDER_FAILED = "ERR_AI_PROVIDER_FAILED"
+    AI_ARRANGEMENT_INVALID = "ERR_AI_ARRANGEMENT_INVALID"
     PATCH_APPLY_FAILED = "ERR_PATCH_APPLY_FAILED"
+    VERSION_NOT_FOUND = "ERR_VERSION_NOT_FOUND"
     JOB_CANCELLED = "ERR_JOB_CANCELLED"
     INVALID_STATE = "ERR_INVALID_STATE"

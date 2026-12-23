@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "Musica Orchestrator",
-    "description": "Open-source commercial-safe AI music transcription & hybrid remake pipeline",
-    "version": "0.1.0"
+    "title": "Musica Orchestrator v2.0",
+    "description": "Open-source commercial-safe AI music transcription & v2.0 stylized multi-version remake pipeline",
+    "version": "2.0.0"
   },
   "paths": {
     "/api/v1/system/health": {
@@ -45,6 +45,189 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SystemCapabilities"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/timbres": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Timbre Catalog",
+        "operationId": "get_timbre_catalog_api_v1_system_timbres_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimbreCatalog"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/timbres/audition-sample": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Audition Timbre Sample",
+        "operationId": "audition_timbre_sample_api_v1_system_timbres_audition_sample_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SampleAuditionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditionResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/timbres/vc-references": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Upload Vc Reference",
+        "operationId": "upload_vc_reference_api_v1_system_timbres_vc_references_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_vc_reference_api_v1_system_timbres_vc_references_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VCReferenceInfo"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/timbres/vc-references/{filename}": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Vc Reference Audio",
+        "operationId": "get_vc_reference_audio_api_v1_system_timbres_vc_references__filename__get",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system/timbres/cache/{filename}": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Get Timbre Cache Audio",
+        "operationId": "get_timbre_cache_audio_api_v1_system_timbres_cache__filename__get",
+        "parameters": [
+          {
+            "name": "filename",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Filename"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -516,13 +699,13 @@
         }
       }
     },
-    "/api/v1/jobs/{job_id}/remake": {
+    "/api/v1/jobs/{job_id}/remake/ai-suggest": {
       "post": {
         "tags": [
           "jobs"
         ],
-        "summary": "Trigger Remake",
-        "operationId": "trigger_remake_api_v1_jobs__job_id__remake_post",
+        "summary": "Ai Suggest Remake Plan",
+        "operationId": "ai_suggest_remake_plan_api_v1_jobs__job_id__remake_ai_suggest_post",
         "parameters": [
           {
             "name": "job_id",
@@ -539,7 +722,269 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RemakeOverrideRequest"
+                "$ref": "#/components/schemas/AIRemakeSuggestRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemakeArrangementPlan"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/remake/versions": {
+      "get": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "List Remake Versions",
+        "operationId": "list_remake_versions_api_v1_jobs__job_id__remake_versions_get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RemakeVersionRecord"
+                  },
+                  "title": "Response List Remake Versions Api V1 Jobs  Job Id  Remake Versions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Create Remake Version",
+        "operationId": "create_remake_version_api_v1_jobs__job_id__remake_versions_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRemakeVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemakeVersionRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/remake/versions/{version_id}": {
+      "put": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Update Remake Version",
+        "operationId": "update_remake_version_api_v1_jobs__job_id__remake_versions__version_id__put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRemakeVersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemakeVersionRecord"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Delete Remake Version",
+        "operationId": "delete_remake_version_api_v1_jobs__job_id__remake_versions__version_id__delete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Version Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Remake Version Api V1 Jobs  Job Id  Remake Versions  Version Id  Delete"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/timbres": {
+      "put": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Update Track Timbres",
+        "operationId": "update_track_timbres_api_v1_jobs__job_id__timbres_put",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackTimbreUpdateRequest"
               }
             }
           }
@@ -551,6 +996,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/JobManifest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/preview-midi": {
+      "post": {
+        "tags": [
+          "jobs"
+        ],
+        "summary": "Preview Job Midi",
+        "operationId": "preview_job_midi_api_v1_jobs__job_id__preview_midi_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MidiPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditionResponse"
                 }
               }
             }
@@ -795,6 +1292,58 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ReviewPackage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/jobs/{job_id}/vocals/import-wav": {
+      "post": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Import Custom Vocal Wav",
+        "operationId": "import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobManifest"
                 }
               }
             }
@@ -1104,6 +1653,57 @@
         "title": "AIProviderUpdateRequest",
         "description": "Payload to save or update an AI provider's base_url, api_key, and selected model."
       },
+      "AIRemakeSuggestRequest": {
+        "properties": {
+          "ai_provider": {
+            "type": "string",
+            "enum": [
+              "gemini",
+              "gpt63a"
+            ],
+            "title": "Ai Provider"
+          },
+          "style_prompt": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Style Prompt"
+          },
+          "version_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Name"
+          },
+          "preferred_vocal_engine": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VocalEngine"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/RemakeOutputFormat",
+            "default": "flac"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ai_provider",
+          "style_prompt"
+        ],
+        "title": "AIRemakeSuggestRequest",
+        "description": "Request external AI (Gemini XOR GPT) to craft a RemakeArrangementPlan from TimbreCatalog."
+      },
       "AIReviewReport": {
         "properties": {
           "provider": {
@@ -1291,6 +1891,45 @@
         ],
         "title": "AddNoteOp"
       },
+      "AuditionResponse": {
+        "properties": {
+          "audio_url": {
+            "type": "string",
+            "title": "Audio Url"
+          },
+          "cached": {
+            "type": "boolean",
+            "title": "Cached",
+            "default": false
+          },
+          "engine_used": {
+            "type": "string",
+            "title": "Engine Used"
+          },
+          "duration_sec": {
+            "type": "number",
+            "title": "Duration Sec",
+            "default": 0.0
+          },
+          "warning": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning"
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio_url",
+          "engine_used"
+        ],
+        "title": "AuditionResponse"
+      },
       "Body_create_job_api_v1_jobs_post": {
         "properties": {
           "file": {
@@ -1311,6 +1950,21 @@
         ],
         "title": "Body_create_job_api_v1_jobs_post"
       },
+      "Body_import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_custom_vocal_wav_api_v1_jobs__job_id__vocals_import_wav_post"
+      },
       "Body_import_external_score_api_v1_jobs__job_id__score_import_score_post": {
         "properties": {
           "file": {
@@ -1325,6 +1979,32 @@
           "file"
         ],
         "title": "Body_import_external_score_api_v1_jobs__job_id__score_import_score_post"
+      },
+      "Body_upload_vc_reference_api_v1_system_timbres_vc_references_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_vc_reference_api_v1_system_timbres_vc_references_post"
       },
       "ChordEntry": {
         "properties": {
@@ -1352,6 +2032,59 @@
         ],
         "title": "ChordEntry",
         "description": "Detected or edited harmony chord symbol positioned on a measure/beat."
+      },
+      "CreateRemakeVersionRequest": {
+        "properties": {
+          "version_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Version Name",
+            "default": "\u65b0\u98ce\u683c\u7248\u672c"
+          },
+          "timbre_mode": {
+            "$ref": "#/components/schemas/TimbreMode",
+            "default": "manual"
+          },
+          "style_prompt": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Style Prompt",
+            "default": ""
+          },
+          "ai_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "gpt63a"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Provider"
+          },
+          "arrangement_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemakeArrangementPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "auto_render": {
+            "type": "boolean",
+            "title": "Auto Render",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "CreateRemakeVersionRequest",
+        "description": "Create a new Stage 7 remake version (manual, AI auto, or AI draft then human)."
       },
       "DeleteNoteOp": {
         "properties": {
@@ -1403,6 +2136,66 @@
           "jianpu_svg"
         ],
         "title": "ExportFormat"
+      },
+      "GMDrumKitInfo": {
+        "properties": {
+          "program": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Program"
+          },
+          "name_en": {
+            "type": "string",
+            "title": "Name En"
+          },
+          "name_zh": {
+            "type": "string",
+            "title": "Name Zh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "program",
+          "name_en",
+          "name_zh"
+        ],
+        "title": "GMDrumKitInfo"
+      },
+      "GMInstrumentInfo": {
+        "properties": {
+          "program": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Program"
+          },
+          "name_en": {
+            "type": "string",
+            "title": "Name En"
+          },
+          "name_zh": {
+            "type": "string",
+            "title": "Name Zh"
+          },
+          "family_id": {
+            "type": "string",
+            "title": "Family Id"
+          },
+          "family_zh": {
+            "type": "string",
+            "title": "Family Zh"
+          }
+        },
+        "type": "object",
+        "required": [
+          "program",
+          "name_en",
+          "name_zh",
+          "family_id",
+          "family_zh"
+        ],
+        "title": "GMInstrumentInfo"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1481,6 +2274,17 @@
         ],
         "title": "HumanReviewSubmission",
         "description": "Payload submitted from the Web Human Review Workbench."
+      },
+      "HumanizeStyle": {
+        "type": "string",
+        "enum": [
+          "natural",
+          "lofi_swing",
+          "tight_groove",
+          "expressive_ballad"
+        ],
+        "title": "HumanizeStyle",
+        "description": "v2.0 stylized MIDI performance humanization presets."
       },
       "IsolationMode": {
         "type": "string",
@@ -1598,10 +2402,39 @@
             "type": "array",
             "title": "Ai Reports"
           },
+          "track_timbres": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TrackOverride"
+            },
+            "type": "object",
+            "title": "Track Timbres"
+          },
+          "custom_vocal_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Vocal Relpath"
+          },
+          "active_remake_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Remake Version Id"
+          },
           "remake_plan": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/TrackRemakePlan"
+                "$ref": "#/components/schemas/RemakeArrangementPlan"
               },
               {
                 "type": "null"
@@ -1857,6 +2690,55 @@
         ],
         "title": "MaxRetryExhaustedAction"
       },
+      "MidiPreviewRequest": {
+        "properties": {
+          "arrangement_plan": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemakeArrangementPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackOverride"
+            },
+            "type": "array",
+            "title": "Tracks"
+          },
+          "solo_track_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Solo Track Id"
+          },
+          "max_duration_sec": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 300.0,
+                "minimum": 3.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration Sec",
+            "default": 16.0
+          }
+        },
+        "type": "object",
+        "title": "MidiPreviewRequest",
+        "description": "Render fast preview (15s snippet or full score MIDI verification) with selected arrangement."
+      },
       "MultiTrackEngine": {
         "type": "string",
         "enum": [
@@ -2053,6 +2935,71 @@
         ],
         "title": "PhraseSlice"
       },
+      "RVCModelInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              "neutral"
+            ],
+            "title": "Gender",
+            "default": "neutral"
+          },
+          "pth_relpath": {
+            "type": "string",
+            "title": "Pth Relpath"
+          },
+          "index_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index Relpath"
+          },
+          "size_mb": {
+            "type": "number",
+            "title": "Size Mb",
+            "default": 0.0
+          },
+          "license": {
+            "type": "string",
+            "title": "License",
+            "default": "User / Authorized Commercial Model"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "default": true
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "pth_relpath"
+        ],
+        "title": "RVCModelInfo",
+        "description": "Drop-in RVC v2 (.pth + optional .index) voice model under assets/rvc_models/."
+      },
       "ReEngraveRequest": {
         "properties": {
           "engraving_profile": {
@@ -2117,12 +3064,175 @@
         "title": "ReEngraveRequest",
         "description": "Fast in-place score re-engraving (profile switch, lyric batch edits, tempo/key tweaks)."
       },
+      "RemakeArrangementPlan": {
+        "properties": {
+          "version_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Version Name",
+            "default": "v1 \u00b7 \u98ce\u683c\u91cd\u5236\u7248"
+          },
+          "style_prompt": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Style Prompt",
+            "default": ""
+          },
+          "rationale": {
+            "type": "string",
+            "title": "Rationale",
+            "default": ""
+          },
+          "timbre_mode": {
+            "$ref": "#/components/schemas/TimbreMode",
+            "default": "manual"
+          },
+          "ai_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "gpt63a"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Provider"
+          },
+          "vocal_engine": {
+            "$ref": "#/components/schemas/VocalEngine",
+            "default": "seed_vc"
+          },
+          "vocal_model_or_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocal Model Or Ref"
+          },
+          "transpose_semitones": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": -12.0,
+            "title": "Transpose Semitones",
+            "default": 0
+          },
+          "bpm_scale": {
+            "type": "number",
+            "maximum": 1.25,
+            "minimum": 0.85,
+            "title": "Bpm Scale",
+            "default": 1.0
+          },
+          "humanize_style": {
+            "$ref": "#/components/schemas/HumanizeStyle",
+            "default": "natural"
+          },
+          "sample_rate": {
+            "type": "integer",
+            "title": "Sample Rate",
+            "default": 44100
+          },
+          "target_lufs": {
+            "type": "number",
+            "maximum": -6.0,
+            "minimum": -24.0,
+            "title": "Target Lufs",
+            "default": -14.0
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/RemakeOutputFormat",
+            "default": "flac"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/TrackArrangementEntry"
+            },
+            "type": "array",
+            "title": "Tracks"
+          }
+        },
+        "type": "object",
+        "title": "RemakeArrangementPlan",
+        "description": "v2.0 complete stylized arrangement plan stored per remake version."
+      },
       "RemakeConfig": {
         "properties": {
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
             "default": true
+          },
+          "version_name": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Version Name",
+            "default": "v1 \u00b7 \u98ce\u683c\u91cd\u5236\u521d\u7248"
+          },
+          "timbre_mode": {
+            "$ref": "#/components/schemas/TimbreMode",
+            "default": "manual"
+          },
+          "style_prompt": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Style Prompt",
+            "default": ""
+          },
+          "ai_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "gpt63a"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Provider"
+          },
+          "vocal_engine": {
+            "$ref": "#/components/schemas/VocalEngine",
+            "default": "seed_vc"
+          },
+          "vocal_model_or_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocal Model Or Ref"
+          },
+          "transpose_semitones": {
+            "type": "integer",
+            "maximum": 12.0,
+            "minimum": -12.0,
+            "title": "Transpose Semitones",
+            "default": 0
+          },
+          "bpm_scale": {
+            "type": "number",
+            "maximum": 1.25,
+            "minimum": 0.85,
+            "title": "Bpm Scale",
+            "default": 1.0
+          },
+          "humanize_style": {
+            "$ref": "#/components/schemas/HumanizeStyle",
+            "default": "natural"
           },
           "output_format": {
             "$ref": "#/components/schemas/RemakeOutputFormat",
@@ -2135,20 +3245,6 @@
             "title": "Target Lufs",
             "default": -14.0
           },
-          "confidence_threshold": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Confidence Threshold",
-            "default": 0.65
-          },
-          "force_fallback_tracks": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Force Fallback Tracks"
-          },
           "soundfont_id": {
             "type": "string",
             "title": "Soundfont Id",
@@ -2156,7 +3252,8 @@
           }
         },
         "type": "object",
-        "title": "RemakeConfig"
+        "title": "RemakeConfig",
+        "description": "Initial v1 Remake configuration stored on JobConfig."
       },
       "RemakeOutputFormat": {
         "type": "string",
@@ -2167,42 +3264,165 @@
         ],
         "title": "RemakeOutputFormat"
       },
-      "RemakeOverrideRequest": {
+      "RemakeVersionRecord": {
         "properties": {
-          "output_format": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RemakeOutputFormat"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "version_id": {
+            "type": "string",
+            "title": "Version Id"
           },
-          "target_lufs": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "version_name": {
+            "type": "string",
+            "title": "Version Name"
+          },
+          "timbre_mode": {
+            "$ref": "#/components/schemas/TimbreMode"
+          },
+          "vocal_engine": {
+            "$ref": "#/components/schemas/VocalEngine"
+          },
+          "vocal_model_or_ref": {
             "anyOf": [
               {
-                "type": "number",
-                "maximum": -6.0,
-                "minimum": -24.0
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Target Lufs"
+            "title": "Vocal Model Or Ref"
           },
-          "tracks": {
+          "style_prompt": {
+            "type": "string",
+            "title": "Style Prompt",
+            "default": ""
+          },
+          "ai_provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gemini",
+                  "gpt63a"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Provider"
+          },
+          "transpose_semitones": {
+            "type": "integer",
+            "title": "Transpose Semitones",
+            "default": 0
+          },
+          "bpm_scale": {
+            "type": "number",
+            "title": "Bpm Scale",
+            "default": 1.0
+          },
+          "humanize_style": {
+            "$ref": "#/components/schemas/HumanizeStyle",
+            "default": "natural"
+          },
+          "arrangement_plan": {
+            "$ref": "#/components/schemas/RemakeArrangementPlan"
+          },
+          "output_format": {
+            "$ref": "#/components/schemas/RemakeOutputFormat",
+            "default": "flac"
+          },
+          "output_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Relpath"
+          },
+          "measured_lufs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured Lufs"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RemakeVersionStatus",
+            "default": "DRAFT"
+          },
+          "warnings": {
             "items": {
-              "$ref": "#/components/schemas/TrackOverride"
+              "type": "string"
             },
             "type": "array",
-            "title": "Tracks"
+            "title": "Warnings"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
           }
         },
         "type": "object",
-        "title": "RemakeOverrideRequest",
-        "description": "Fast Stage 7 re-mix payload allowing per-track routing/gain/EQ overrides."
+        "required": [
+          "version_id",
+          "job_id",
+          "version_name",
+          "timbre_mode",
+          "vocal_engine",
+          "arrangement_plan"
+        ],
+        "title": "RemakeVersionRecord",
+        "description": "Persistent multi-version remake record mirroring SQLite remake_versions table."
+      },
+      "RemakeVersionStatus": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "RENDERING",
+          "COMPLETED",
+          "FAILED"
+        ],
+        "title": "RemakeVersionStatus",
+        "description": "Independent lifecycle state for each row in remake_versions."
+      },
+      "ReverbPreset": {
+        "type": "string",
+        "enum": [
+          "dry",
+          "room",
+          "plate",
+          "hall",
+          "lofi_ambient"
+        ],
+        "title": "ReverbPreset",
+        "description": "v2.0 per-track stereo impulse-response convolution reverb spaces."
       },
       "ReviewPackage": {
         "properties": {
@@ -2319,6 +3539,78 @@
           "FAIL"
         ],
         "title": "ReviewVerdict"
+      },
+      "SampleAuditionRequest": {
+        "properties": {
+          "route": {
+            "$ref": "#/components/schemas/TrackRoute",
+            "default": "fluidsynth"
+          },
+          "gm_program": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Gm Program",
+            "default": 0
+          },
+          "is_drum": {
+            "type": "boolean",
+            "title": "Is Drum",
+            "default": false
+          },
+          "soundfont_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soundfont Id"
+          },
+          "synth_backend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SynthBackend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "synth_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synth Preset"
+          },
+          "vocal_model_or_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocal Model Or Ref"
+          },
+          "f0_up_key": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": -24.0,
+            "title": "F0 Up Key",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "SampleAuditionRequest"
       },
       "ScorePatch": {
         "properties": {
@@ -2721,6 +4013,34 @@
         "title": "SmokeTestResult",
         "description": "Result of an AI provider connectivity + model discovery + inference smoke test."
       },
+      "SoundFontInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "size_mb": {
+            "type": "number",
+            "title": "Size Mb"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "filename",
+          "size_mb"
+        ],
+        "title": "SoundFontInfo"
+      },
       "StageRecord": {
         "properties": {
           "stage": {
@@ -2818,6 +4138,72 @@
         ],
         "title": "SynthBackend"
       },
+      "SynthBackendInfo": {
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/SynthBackend"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail",
+            "default": ""
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/SynthPresetInfo"
+            },
+            "type": "array",
+            "title": "Presets"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "available"
+        ],
+        "title": "SynthBackendInfo"
+      },
+      "SynthPresetInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "backend": {
+            "$ref": "#/components/schemas/SynthBackend"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "default": "General"
+          },
+          "relpath": {
+            "type": "string",
+            "title": "Relpath",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "backend"
+        ],
+        "title": "SynthPresetInfo"
+      },
       "SystemCapabilities": {
         "properties": {
           "gpu_available": {
@@ -2856,6 +4242,16 @@
             "type": "array",
             "title": "Available Soundfonts"
           },
+          "rvc_available": {
+            "type": "boolean",
+            "title": "Rvc Available",
+            "default": false
+          },
+          "seed_vc_available": {
+            "type": "boolean",
+            "title": "Seed Vc Available",
+            "default": false
+          },
           "adapters": {
             "items": {
               "$ref": "#/components/schemas/AdapterHealth"
@@ -2869,6 +4265,242 @@
           "gpu_available"
         ],
         "title": "SystemCapabilities"
+      },
+      "TimbreCatalog": {
+        "properties": {
+          "soundfonts": {
+            "items": {
+              "$ref": "#/components/schemas/SoundFontInfo"
+            },
+            "type": "array",
+            "title": "Soundfonts"
+          },
+          "gm_instruments": {
+            "items": {
+              "$ref": "#/components/schemas/GMInstrumentInfo"
+            },
+            "type": "array",
+            "title": "Gm Instruments"
+          },
+          "drum_kits": {
+            "items": {
+              "$ref": "#/components/schemas/GMDrumKitInfo"
+            },
+            "type": "array",
+            "title": "Drum Kits"
+          },
+          "synth_backends": {
+            "items": {
+              "$ref": "#/components/schemas/SynthBackendInfo"
+            },
+            "type": "array",
+            "title": "Synth Backends"
+          },
+          "rvc_models": {
+            "items": {
+              "$ref": "#/components/schemas/RVCModelInfo"
+            },
+            "type": "array",
+            "title": "Rvc Models"
+          },
+          "rvc_worker_ready": {
+            "type": "boolean",
+            "title": "Rvc Worker Ready",
+            "default": false
+          },
+          "rvc_available": {
+            "type": "boolean",
+            "title": "Rvc Available",
+            "default": false
+          },
+          "rvc_detail": {
+            "type": "string",
+            "title": "Rvc Detail",
+            "default": ""
+          },
+          "vc_references": {
+            "items": {
+              "$ref": "#/components/schemas/VCReferenceInfo"
+            },
+            "type": "array",
+            "title": "Vc References"
+          },
+          "seed_vc_worker_ready": {
+            "type": "boolean",
+            "title": "Seed Vc Worker Ready",
+            "default": false
+          },
+          "seed_vc_available": {
+            "type": "boolean",
+            "title": "Seed Vc Available",
+            "default": false
+          },
+          "seed_vc_detail": {
+            "type": "string",
+            "title": "Seed Vc Detail",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "TimbreCatalog"
+      },
+      "TimbreMode": {
+        "type": "string",
+        "enum": [
+          "manual",
+          "ai_auto",
+          "ai_draft_then_human"
+        ],
+        "title": "TimbreMode",
+        "description": "v2.0 Stage 7 timbre & voice arrangement mode."
+      },
+      "TrackArrangementEntry": {
+        "properties": {
+          "track_id": {
+            "type": "string",
+            "title": "Track Id"
+          },
+          "route": {
+            "$ref": "#/components/schemas/TrackRoute"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason",
+            "default": ""
+          },
+          "keep_original_stem": {
+            "type": "boolean",
+            "title": "Keep Original Stem",
+            "default": false
+          },
+          "gm_program": {
+            "type": "integer",
+            "maximum": 127.0,
+            "minimum": 0.0,
+            "title": "Gm Program",
+            "default": 0
+          },
+          "is_drum": {
+            "type": "boolean",
+            "title": "Is Drum",
+            "default": false
+          },
+          "soundfont_id": {
+            "type": "string",
+            "title": "Soundfont Id",
+            "default": "musescore_general"
+          },
+          "synth_backend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SynthBackend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "synth_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synth Preset"
+          },
+          "vocal_model_or_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocal Model Or Ref"
+          },
+          "vc_params": {
+            "$ref": "#/components/schemas/VocalVCParams"
+          },
+          "source_stem_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Stem Relpath"
+          },
+          "midi_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Midi Relpath"
+          },
+          "rendered_relpath": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rendered Relpath"
+          },
+          "gain_db": {
+            "type": "number",
+            "maximum": 12.0,
+            "minimum": -24.0,
+            "title": "Gain Db",
+            "default": 0.0
+          },
+          "pan": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Pan",
+            "default": 0.0
+          },
+          "reverb_preset": {
+            "$ref": "#/components/schemas/ReverbPreset",
+            "default": "room"
+          },
+          "reverb_mix": {
+            "type": "number",
+            "maximum": 0.85,
+            "minimum": 0.0,
+            "title": "Reverb Mix",
+            "default": 0.18
+          },
+          "eq_preset": {
+            "type": "string",
+            "title": "Eq Preset",
+            "default": "flat"
+          },
+          "muted": {
+            "type": "boolean",
+            "title": "Muted",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "track_id",
+          "route"
+        ],
+        "title": "TrackArrangementEntry",
+        "description": "v2.0 per-track timbre, voice conversion, spatial pan, reverb, EQ, and gain specification."
       },
       "TrackIndexInfo": {
         "properties": {
@@ -2928,6 +4560,17 @@
               }
             ]
           },
+          "keep_original_stem": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Original Stem"
+          },
           "gm_program": {
             "anyOf": [
               {
@@ -2941,10 +4584,53 @@
             ],
             "title": "Gm Program"
           },
+          "soundfont_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soundfont Id"
+          },
           "synth_backend": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/SynthBackend"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "synth_preset": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synth Preset"
+          },
+          "vocal_model_or_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocal Model Or Ref"
+          },
+          "vc_params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VocalVCParams"
               },
               {
                 "type": "null"
@@ -2963,6 +4649,42 @@
               }
             ],
             "title": "Gain Db"
+          },
+          "pan": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": -1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pan"
+          },
+          "reverb_preset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReverbPreset"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reverb_mix": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 0.85,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverb Mix"
           },
           "eq_preset": {
             "anyOf": [
@@ -2993,158 +4715,30 @@
         ],
         "title": "TrackOverride"
       },
-      "TrackRemakeEntry": {
-        "properties": {
-          "track_id": {
-            "type": "string",
-            "title": "Track Id"
-          },
-          "route": {
-            "$ref": "#/components/schemas/TrackRoute"
-          },
-          "confidence": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Confidence",
-            "default": 0.8
-          },
-          "reason": {
-            "type": "string",
-            "title": "Reason",
-            "default": ""
-          },
-          "gm_program": {
-            "type": "integer",
-            "maximum": 127.0,
-            "minimum": 0.0,
-            "title": "Gm Program",
-            "default": 0
-          },
-          "is_drum": {
-            "type": "boolean",
-            "title": "Is Drum",
-            "default": false
-          },
-          "soundfont_id": {
-            "type": "string",
-            "title": "Soundfont Id",
-            "default": "musescore_general"
-          },
-          "synth_backend": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SynthBackend"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "synth_preset": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Synth Preset"
-          },
-          "source_stem_relpath": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Stem Relpath"
-          },
-          "midi_relpath": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Midi Relpath"
-          },
-          "rendered_relpath": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rendered Relpath"
-          },
-          "gain_db": {
-            "type": "number",
-            "maximum": 12.0,
-            "minimum": -24.0,
-            "title": "Gain Db",
-            "default": 0.0
-          },
-          "eq_preset": {
-            "type": "string",
-            "title": "Eq Preset",
-            "default": "flat"
-          },
-          "muted": {
-            "type": "boolean",
-            "title": "Muted",
-            "default": false
-          }
-        },
-        "type": "object",
-        "required": [
-          "track_id",
-          "route"
+      "TrackRoute": {
+        "type": "string",
+        "enum": [
+          "synth_engine",
+          "fluidsynth",
+          "vocal_rvc",
+          "vocal_seed_vc",
+          "manual_original"
         ],
-        "title": "TrackRemakeEntry"
+        "title": "TrackRoute"
       },
-      "TrackRemakePlan": {
+      "TrackTimbreUpdateRequest": {
         "properties": {
-          "sample_rate": {
-            "type": "integer",
-            "title": "Sample Rate",
-            "default": 44100
-          },
-          "target_lufs": {
-            "type": "number",
-            "title": "Target Lufs",
-            "default": -14.0
-          },
-          "output_format": {
-            "$ref": "#/components/schemas/RemakeOutputFormat",
-            "default": "flac"
-          },
           "tracks": {
             "items": {
-              "$ref": "#/components/schemas/TrackRemakeEntry"
+              "$ref": "#/components/schemas/TrackOverride"
             },
             "type": "array",
             "title": "Tracks"
           }
         },
         "type": "object",
-        "title": "TrackRemakePlan"
-      },
-      "TrackRoute": {
-        "type": "string",
-        "enum": [
-          "fluidsynth",
-          "synth_engine",
-          "original_stem_fallback"
-        ],
-        "title": "TrackRoute"
+        "title": "TrackTimbreUpdateRequest",
+        "description": "Persist default per-track timbre preferences on manifest and sync exported MIDI."
       },
       "UpdateNoteOp": {
         "properties": {
@@ -3242,6 +4836,100 @@
         ],
         "title": "UpdateNoteOp"
       },
+      "UpdateRemakeVersionRequest": {
+        "properties": {
+          "version_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Name"
+          },
+          "arrangement_plan": {
+            "$ref": "#/components/schemas/RemakeArrangementPlan"
+          },
+          "trigger_render": {
+            "type": "boolean",
+            "title": "Trigger Render",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "arrangement_plan"
+        ],
+        "title": "UpdateRemakeVersionRequest",
+        "description": "Update a DRAFT (or re-render an existing) remake version's arrangement plan and render."
+      },
+      "VCReferenceInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "gender": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              "neutral"
+            ],
+            "title": "Gender",
+            "default": "neutral"
+          },
+          "duration_sec": {
+            "type": "number",
+            "title": "Duration Sec",
+            "default": 0.0
+          },
+          "relpath": {
+            "type": "string",
+            "title": "Relpath"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "builtin",
+              "uploaded"
+            ],
+            "title": "Source",
+            "default": "builtin"
+          },
+          "license": {
+            "type": "string",
+            "title": "License",
+            "default": "CC0-1.0 / User Authorized"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "relpath"
+        ],
+        "title": "VCReferenceInfo",
+        "description": "5~15s dry singing reference WAV under assets/vc_references/ for Seed-VC zero-shot conversion."
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -3281,6 +4969,59 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VocalEngine": {
+        "type": "string",
+        "enum": [
+          "rvc_v2",
+          "seed_vc",
+          "instrument_lead",
+          "manual_original"
+        ],
+        "title": "VocalEngine",
+        "description": "v2.0 vocal remake engine (replaces DiffSinger SVS)."
+      },
+      "VocalVCParams": {
+        "properties": {
+          "f0_up_key": {
+            "type": "integer",
+            "maximum": 24.0,
+            "minimum": -24.0,
+            "title": "F0 Up Key",
+            "default": 0
+          },
+          "formant_shift": {
+            "type": "number",
+            "maximum": 2.0,
+            "minimum": -2.0,
+            "title": "Formant Shift",
+            "default": 0.0
+          },
+          "index_rate": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Index Rate",
+            "default": 0.75
+          },
+          "protect": {
+            "type": "number",
+            "maximum": 0.5,
+            "minimum": 0.0,
+            "title": "Protect",
+            "default": 0.33
+          },
+          "diffusion_steps": {
+            "type": "integer",
+            "maximum": 50.0,
+            "minimum": 4.0,
+            "title": "Diffusion Steps",
+            "default": 25
+          }
+        },
+        "type": "object",
+        "title": "VocalVCParams",
+        "description": "Singing Voice Conversion parameters for RVC v2 / Seed-VC."
       }
     }
   }

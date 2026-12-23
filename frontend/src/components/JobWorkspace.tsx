@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Sliders,
   Sparkles,
-  VolumeX,
   XCircle,
 } from "lucide-react";
 import {
@@ -21,11 +20,12 @@ import {
   subscribeJobEvents,
   type EngravingProfile,
   type PatchOperation,
-  type TrackRemakeEntry,
-  type TrackRoute,
+  type RemakeArrangementPlan,
+  type RemakeVersionRecord,
 } from "../api/client";
 import { LyricsPhraseEditor } from "./LyricsPhraseEditor";
 import { PianoRollEditor } from "./PianoRollEditor";
+import { RemakeVersionCenter } from "./RemakeVersionCenter";
 import { ScoreViewer } from "./ScoreViewer";
 import { WaveformPlayer, type AudioSourceOption } from "./WaveformPlayer";
 import { getStatusMeta, POLICY_SHORT_LABELS } from "../utils/status";
@@ -44,17 +44,6 @@ const EXPORT_LABELS: Record<string, { title: string; ext: string }> = {
   lyrics_lrc: { title: "同步歌词 LRC", ext: "LRC" },
 };
 
-const EQ_PRESETS = [
-  "flat",
-  "vocal_presence",
-  "piano_carve_vocal",
-  "bass_tight",
-  "drums_punch",
-  "guitar_mid",
-  "synth_clean",
-  "background_glue",
-];
-
 type WorkspaceTab = "studio" | "delivery" | "pipeline";
 
 interface JobWorkspaceProps {
@@ -67,19 +56,36 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
   const [userPickedTab, setUserPickedTab] = useState(false);
   const [stagedOps, setStagedOps] = useState<PatchOperation[]>([]);
   const [humanNote, setHumanNote] = useState("");
-  const [editedTracks, setEditedTracks] = useState<TrackRemakeEntry[]>([]);
+  const [midiPreviewSource, setMidiPreviewSource] = useState<AudioSourceOption | null>(null);
+  const [preferredPlayerSourceId, setPreferredPlayerSourceId] = useState<string | null>(null);
+  const [previewPlayNonce, setPreviewPlayNonce] = useState(0);
+  const [midiPreviewError, setMidiPreviewError] = useState<string | null>(null);
   const [renderVersion, setRenderVersion] = useState(0);
   const [musescoreNotice, setMusescoreNotice] = useState<string | null>(null);
 
-  // Reset local editor state when switching jobs
   useEffect(() => {
     setStagedOps([]);
     setHumanNote("");
-    setEditedTracks([]);
+    setMidiPreviewSource(null);
+    setPreferredPlayerSourceId(null);
+    setPreviewPlayNonce(0);
+    setMidiPreviewError(null);
     setUserPickedTab(false);
     setRenderVersion(0);
     setMusescoreNotice(null);
   }, [jobId]);
+
+  const capabilitiesQuery = useQuery({
+    queryKey: ["capabilities"],
+    queryFn: api.getCapabilities,
+    staleTime: 30_000,
+  });
+
+  const timbreCatalogQuery = useQuery({
+    queryKey: ["timbres"],
+    queryFn: api.getTimbreCatalog,
+    staleTime: 30_000,
+  });
 
   const jobQuery = useQuery({
     queryKey: ["job", jobId],
@@ -88,19 +94,32 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
       const s = q.state.data?.status;
       if (!s) return 2000;
       if (s === "COMPLETED" || s === "FAILED" || s === "CANCELLED") return false;
-      return s === "REMAKING" ? 1500 : 2500;
+      return 2500;
+    },
+  });
+
+  const manifest = jobQuery.data;
+
+  const versionsQuery = useQuery({
+    queryKey: ["remake-versions", jobId],
+    queryFn: () => api.listRemakeVersions(jobId),
+    enabled: Boolean(manifest),
+    refetchInterval: (q) => {
+      const list = q.state.data ?? [];
+      return list.some((v) => v.status === "RENDERING") ? 1800 : false;
     },
   });
 
   useEffect(() => {
-    const unsub = subscribeJobEvents(jobId, () => {
+    const unsub = subscribeJobEvents(jobId, (ev) => {
       void qc.invalidateQueries({ queryKey: ["job", jobId] });
       void qc.invalidateQueries({ queryKey: ["jobs"] });
+      if (ev.event_type === "remake_version" || ev.event_type === "completed") {
+        void qc.invalidateQueries({ queryKey: ["remake-versions", jobId] });
+      }
     });
     return unsub;
   }, [jobId, qc]);
-
-  const manifest = jobQuery.data;
 
   const canLoadReview = Boolean(
     manifest &&
@@ -120,24 +139,16 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
     retry: false,
   });
 
-  // Auto-select the most useful workspace tab when status changes (unless user explicitly switched)
   useEffect(() => {
     if (!manifest || userPickedTab) return;
     if (manifest.status === "REVIEW_HUMAN_PENDING") {
       setActiveTab("studio");
     } else if (manifest.status === "COMPLETED") {
-      setActiveTab("studio");
+      setActiveTab("delivery");
     } else {
       setActiveTab("pipeline");
     }
   }, [manifest?.status, jobId, userPickedTab]);
-
-  useEffect(() => {
-    const planTracks = manifest?.remake_plan?.tracks;
-    if (planTracks) {
-      setEditedTracks(planTracks.map((t) => ({ ...t })));
-    }
-  }, [manifest?.remake_plan]);
 
   const cancelMutation = useMutation({
     mutationFn: () => api.cancelJob(jobId),
@@ -174,20 +185,49 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
     },
   });
 
-  const remakeMutation = useMutation({
-    mutationFn: () =>
-      api.triggerRemake(jobId, {
-        tracks: editedTracks.map((t) => ({
-          track_id: t.track_id,
-          route: t.route,
-          gain_db: t.gain_db,
-          eq_preset: t.eq_preset,
-          muted: t.muted,
-        })),
-      }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["job", jobId] });
-      void qc.invalidateQueries({ queryKey: ["jobs"] });
+  const midiPreviewMutation = useMutation({
+    mutationFn: (payload: {
+      arrangementPlan?: RemakeArrangementPlan;
+      soloTrackId?: string;
+      fullScoreMidi?: boolean;
+    }) => {
+      setMidiPreviewError(null);
+      // When auditioning pure score notes in Tab 1 Studio, play all tracks via clean FluidSynth/SFZ
+      const pureScoreTracks = payload.fullScoreMidi
+        ? (reviewQuery.data?.note_index?.tracks ?? []).map((tr) => ({
+            track_id: tr.track_id,
+            route: "fluidsynth" as const,
+            keep_original_stem: false,
+            gm_program: tr.track_id === "vocals" ? 73 : tr.gm_program,
+          }))
+        : [];
+      return api.previewJobMidi(jobId, {
+        arrangement_plan: payload.arrangementPlan ?? null,
+        tracks: pureScoreTracks,
+        solo_track_id: payload.soloTrackId ?? null,
+        max_duration_sec: payload.fullScoreMidi ? 45.0 : 16.0,
+      });
+    },
+    onSuccess: (res, vars) => {
+      const label = vars.soloTrackId
+        ? `★ 单轨试听: ${vars.soloTrackId}`
+        : vars.fullScoreMidi
+          ? `★ 乐谱音符核对试听`
+          : `★ 16s 风格试听 (${res.engine_used})`;
+      const src: AudioSourceOption = {
+        id: "midi_preview",
+        label,
+        url: `${res.audio_url}?t=${Date.now()}`,
+      };
+      setMidiPreviewSource(src);
+      setPreferredPlayerSourceId("midi_preview");
+      if (res.warning) {
+        setMidiPreviewError(res.warning);
+      }
+      setPreviewPlayNonce((n) => n + 1);
+    },
+    onError: (err: Error) => {
+      setMidiPreviewError(err.message);
     },
   });
 
@@ -217,9 +257,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
       }
       void qc.invalidateQueries({ queryKey: ["review", jobId, manifest?.retry_round] });
     },
-    onError: (err: Error) => {
-      setMusescoreNotice(err.message);
-    },
+    onError: (err: Error) => setMusescoreNotice(err.message),
   });
 
   const importScoreMutation = useMutation({
@@ -230,21 +268,45 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
       qc.setQueryData(["review", jobId, manifest?.retry_round], updatedPkg);
       void qc.invalidateQueries({ queryKey: ["job", jobId] });
     },
-    onError: (err: Error) => {
-      setMusescoreNotice(`导入曲谱失败：${err.message}`);
-    },
+    onError: (err: Error) => setMusescoreNotice(`导入曲谱失败：${err.message}`),
   });
 
+  const completedVersions = useMemo(
+    () =>
+      (versionsQuery.data ?? []).filter(
+        (v): v is RemakeVersionRecord & { output_relpath: string } =>
+          v.status === "COMPLETED" && Boolean(v.output_relpath),
+      ),
+    [versionsQuery.data],
+  );
+
+  // Mount ALL completed remake versions into top WaveformPlayer for 1-click A/B switching!
   const audioSources = useMemo<AudioSourceOption[]>(() => {
     if (!manifest) return [];
     const list: AudioSourceOption[] = [];
-    if (manifest.remake_output_relpath) {
+
+    for (const ver of completedVersions) {
+      const ts = encodeURIComponent(ver.updated_at ?? "");
       list.push({
-        id: "remake",
-        label: "★ 重制成品 (-14 LUFS)",
-        url: artifactUrl(jobId, manifest.remake_output_relpath),
+        id: `remake_${ver.version_id}`,
+        label: `★ ${ver.version_name} (${ver.measured_lufs?.toFixed(1) ?? "-14.0"} LUFS)`,
+        url: `${artifactUrl(jobId, ver.output_relpath)}?v=${ts}`,
       });
     }
+
+    if (completedVersions.length === 0 && manifest.remake_output_relpath) {
+      const ver = manifest.updated_at ? `?v=${encodeURIComponent(manifest.updated_at)}` : "";
+      list.push({
+        id: "remake_latest",
+        label: "★ 重制成品 (-14 LUFS)",
+        url: `${artifactUrl(jobId, manifest.remake_output_relpath)}${ver}`,
+      });
+    }
+
+    if (midiPreviewSource) {
+      list.push(midiPreviewSource);
+    }
+
     const normRel =
       reviewQuery.data?.normalized_audio_relpath ??
       manifest.stages?.["1"]?.artifacts?.normalized_audio;
@@ -270,7 +332,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
       }
     }
     return list;
-  }, [jobId, manifest, reviewQuery.data]);
+  }, [jobId, manifest, completedVersions, reviewQuery.data, midiPreviewSource]);
 
   if (!manifest) {
     return (
@@ -289,19 +351,12 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
   const pkg = reviewQuery.data;
   const isPendingHuman = manifest.status === "REVIEW_HUMAN_PENDING";
   const isCompleted = manifest.status === "COMPLETED";
-  const isRemaking = manifest.status === "REMAKING";
   const isRunning =
     manifest.status !== "COMPLETED" &&
     manifest.status !== "FAILED" &&
     manifest.status !== "CANCELLED";
   const aiReport = pkg?.ai_report;
   const canRetryMore = pkg ? pkg.round < pkg.max_retry : false;
-
-  const updateTrack = (trackId: string, patch: Partial<TrackRemakeEntry>) => {
-    setEditedTracks((prev) =>
-      prev.map((t) => (t.track_id === trackId ? { ...t, ...patch } : t)),
-    );
-  };
 
   const selectTab = (tab: WorkspaceTab) => {
     setUserPickedTab(true);
@@ -341,7 +396,6 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
             </div>
           </div>
 
-          {/* Contextual Top Actions */}
           <div className="flex flex-wrap items-center gap-2">
             {(manifest.status === "FAILED" || manifest.status === "CANCELLED") && (
               <button
@@ -366,7 +420,6 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
           </div>
         </div>
 
-        {/* Compact Progress + 7-Stage Stepper */}
         <div className="mt-4">
           <div className="mb-2.5 flex items-center justify-between text-[11px] text-[var(--text-muted)]">
             <span>7 阶段全链路进度</span>
@@ -401,7 +454,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
                   type="button"
                   onClick={() => {
                     if (st.stage === 5 && canLoadReview) selectTab("studio");
-                    else if ((st.stage === 6 || st.stage === 7) && (isCompleted || isRemaking))
+                    else if ((st.stage === 6 || st.stage === 7) && isCompleted)
                       selectTab("delivery");
                     else selectTab("pipeline");
                   }}
@@ -437,7 +490,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
                   <div className="mt-1 truncate text-[11px] font-medium text-[var(--text-primary)]">
                     {st.name}
                   </div>
-                  <div className="mt-0.5 text-[10px] font-mono text-[var(--text-muted)]">
+                  <div className="mt-0.5 font-mono text-[10px] text-[var(--text-muted)]">
                     {isWaitingHuman
                       ? "待签发"
                       : st.duration_sec != null
@@ -451,7 +504,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
         </div>
       </section>
 
-      {/* Human Review Action Banner (Always visible when waiting for human sign-off) */}
+      {/* Human Review Action Banner */}
       {isPendingHuman && (
         <section className="rounded-2xl border border-amber-500/40 bg-amber-500/[0.07] p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -462,7 +515,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
                 {pkg?.max_retry ?? manifest.config.max_retry}）
               </div>
               <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                可直接在下方审听音频、核对五线谱/简谱并用钢琴卷帘微调，确认后点击右侧签发即可自动导出曲谱与重制混音。
+                核对五线谱/简谱、歌词与钢琴卷帘音高后签发 PASS，系统将并行导出曲谱包与 v2.0 风格化重制。
               </p>
             </div>
 
@@ -516,15 +569,20 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
         </section>
       )}
 
-      {/* Persistent Audio & MIDI A/B Player across tabs (zero reload while switching tabs!) */}
+      {/* Persistent Top Waveform Player with Multi-Version Remake A/B Switching */}
       {audioSources.length > 0 && (
         <WaveformPlayer
           sources={audioSources}
-          midiUrl={pkg ? artifactUrl(jobId, pkg.midi_relpath) : undefined}
+          preferredSourceId={preferredPlayerSourceId}
+          autoPlayNonce={previewPlayNonce}
+          canPreviewMidi={Boolean(pkg)}
+          midiPreviewBusy={midiPreviewMutation.isPending}
+          midiPreviewError={midiPreviewError}
+          onRequestMidiPreview={() => midiPreviewMutation.mutate({ fullScoreMidi: true })}
         />
       )}
 
-      {/* Inline Workspace Segmented Tabs */}
+      {/* Workspace Segmented Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div className="inline-flex rounded-xl border bg-[var(--bg-subtle)] p-1">
           <button
@@ -538,16 +596,14 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
             }`}
           >
             <FileMusic className="h-3.5 w-3.5" />
-            曲谱与审听
-            {isPendingHuman && (
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-            )}
+            审阅打谱台
+            {isPendingHuman && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
           </button>
 
           <button
             type="button"
             onClick={() => selectTab("delivery")}
-            disabled={!isCompleted && !isRemaking}
+            disabled={!isCompleted}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-40 ${
               activeTab === "delivery"
                 ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs"
@@ -555,10 +611,10 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
             }`}
           >
             <Sliders className="h-3.5 w-3.5" />
-            导出与混音重制
+            曲谱交付 & v2.0 多版本重制台
             {isCompleted && (
               <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-600 dark:text-emerald-400">
-                {Object.keys(manifest.exports ?? {}).length}
+                {(versionsQuery.data ?? []).length} 版
               </span>
             )}
           </button>
@@ -582,7 +638,6 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
           </button>
         </div>
 
-        {/* Quick Download shortcut when completed */}
         {isCompleted && manifest.remake_output_relpath && (
           <a
             href={artifactUrl(jobId, manifest.remake_output_relpath)}
@@ -590,12 +645,12 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
             className="btn-secondary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium"
           >
             <Download className="h-3.5 w-3.5" />
-            快捷下载重制成品
+            快捷下载最新重制版
           </a>
         )}
       </div>
 
-      {/* TAB 1: Score & Review Studio */}
+      {/* TAB 1: Stage 5 Clean Score, Lyrics & Piano Roll Review Studio */}
       {activeTab === "studio" && (
         <div className="space-y-4">
           {!pkg ? (
@@ -684,39 +739,24 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
         </div>
       )}
 
-      {/* TAB 2: Stage 6 Delivery & Stage 7 Hybrid Remake Mixer */}
-      {activeTab === "delivery" && (isCompleted || isRemaking) && (
+      {/* TAB 2: Stage 6 Score Delivery & Stage 7 v2.0 Multi-Version Remake Workbench */}
+      {activeTab === "delivery" && isCompleted && (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-          {/* Stage 6 Exports */}
-          <section className="surface-card rounded-2xl p-5 xl:col-span-5">
+          <section className="surface-card h-fit rounded-2xl p-5 xl:col-span-4">
             <div className="mb-3.5 flex items-center justify-between">
               <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
                 <Download className="h-4 w-4 text-[var(--text-secondary)]" />
-                阶段 6 · 曲谱与成品导出
+                阶段 6 · 成品曲谱交付包
               </h3>
               <span className="text-[11px] text-[var(--text-muted)]">
-                {Object.keys(manifest.exports ?? {}).length} 项文件
+                {Object.keys(manifest.exports ?? {}).filter((k) => k !== "ustx").length} 项文件
               </span>
             </div>
 
-            {manifest.remake_output_relpath && (
-              <a
-                href={artifactUrl(jobId, manifest.remake_output_relpath)}
-                download
-                className="btn-accent mb-3 flex items-center justify-between rounded-xl px-4 py-3 text-xs font-semibold shadow-xs"
-              >
-                <div>
-                  <div>下载阶段 7 重制版成品音频</div>
-                  <div className="mt-0.5 text-[10px] font-normal opacity-75">
-                    母带响度标准 -14 LUFS · 可直接商用交付
-                  </div>
-                </div>
-                <Download className="h-4 w-4 shrink-0" />
-              </a>
-            )}
-
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-1">
-              {Object.entries(manifest.exports ?? {}).map(([k, rel]) => {
+              {Object.entries(manifest.exports ?? {})
+                .filter(([k]) => k !== "ustx")
+                .map(([k, rel]) => {
                 const info = EXPORT_LABELS[k] ?? { title: k, ext: "FILE" };
                 return (
                   <a
@@ -725,7 +765,7 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
                     download
                     className="group flex items-center justify-between rounded-xl border bg-[var(--bg-subtle)]/50 px-3.5 py-2.5 text-xs transition hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)]"
                   >
-                    <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex min-w-0 items-center gap-2.5">
                       <span className="rounded-md border bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
                         {info.ext}
                       </span>
@@ -740,141 +780,31 @@ export function JobWorkspace({ jobId }: JobWorkspaceProps) {
             </div>
           </section>
 
-          {/* Stage 7 Hybrid Remake Mixer Console */}
-          <section className="surface-card rounded-2xl p-5 xl:col-span-7">
-            <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
-                  <Sliders className="h-4 w-4 text-[var(--text-secondary)]" />
-                  阶段 7 · 分轨混合重制混音台
-                </h3>
-                <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                  自由切换音色库合成或保留原轨，微调 EQ 与电平增益后秒级重混
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={remakeMutation.isPending || isRemaking}
-                onClick={() => remakeMutation.mutate()}
-                className="btn-accent inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold disabled:opacity-45"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${remakeMutation.isPending || isRemaking ? "animate-spin" : ""}`}
-                />
-                {isRemaking ? "正在重新混音…" : "仅重跑阶段 7 混音"}
-              </button>
-            </div>
-
-            <div className="space-y-2.5">
-              {editedTracks.map((t) => {
-                const confPct = Math.round((t.confidence ?? 0) * 100);
-                return (
-                  <div
-                    key={t.track_id}
-                    className={`rounded-xl border p-3.5 transition ${
-                      t.muted
-                        ? "bg-[var(--bg-subtle)]/30 opacity-60"
-                        : "bg-[var(--bg-subtle)]/55"
-                    }`}
-                  >
-                    <div className="mb-2.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-primary)]">
-                          {t.track_id}
-                        </span>
-                        <div className="flex items-center gap-1.5">
-                          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-[var(--bg-hover)]">
-                            <div
-                              className="h-full rounded-full"
-                              style={{
-                                width: `${confPct}%`,
-                                backgroundColor:
-                                  confPct >= 70
-                                    ? "#10b981"
-                                    : confPct >= 45
-                                      ? "#f59e0b"
-                                      : "#f43f5e",
-                              }}
-                            />
-                          </div>
-                          <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                            置信度 {confPct}%
-                          </span>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => updateTrack(t.track_id, { muted: !t.muted })}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
-                          t.muted
-                            ? "border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                            : "bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                        }`}
-                      >
-                        <VolumeX className="h-3 w-3" />
-                        {t.muted ? "已静音" : "静音"}
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12 sm:items-center">
-                      <select
-                        value={t.route}
-                        onChange={(e) =>
-                          updateTrack(t.track_id, { route: e.target.value as TrackRoute })
-                        }
-                        className="rounded-lg border bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none sm:col-span-5"
-                      >
-                        <option value="fluidsynth">FluidSynth 音色库</option>
-                        <option value="synth_engine">开源合成器 (Surge/sfizz)</option>
-                        <option value="original_stem_fallback">Demucs 原轨回退</option>
-                      </select>
-
-                      <select
-                        value={t.eq_preset ?? "flat"}
-                        onChange={(e) => updateTrack(t.track_id, { eq_preset: e.target.value })}
-                        className="rounded-lg border bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:outline-none sm:col-span-3"
-                      >
-                        {EQ_PRESETS.map((eq) => (
-                          <option key={eq} value={eq}>
-                            EQ: {eq}
-                          </option>
-                        ))}
-                      </select>
-
-                      <div className="flex items-center gap-2 sm:col-span-4">
-                        <input
-                          type="range"
-                          min={-12}
-                          max={6}
-                          step={0.5}
-                          value={t.gain_db ?? 0}
-                          onChange={(e) =>
-                            updateTrack(t.track_id, { gain_db: Number(e.target.value) })
-                          }
-                          className="studio-slider w-full"
-                        />
-                        <span className="w-12 shrink-0 text-right font-mono text-[11px] font-medium tabular-nums text-[var(--text-primary)]">
-                          {(t.gain_db ?? 0) > 0 ? "+" : ""}
-                          {(t.gain_db ?? 0).toFixed(1)}dB
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-
-              {editedTracks.length === 0 && (
-                <div className="rounded-xl border bg-[var(--bg-subtle)]/40 py-8 text-center text-xs text-[var(--text-muted)]">
-                  当前任务未启用分轨重制计划
-                </div>
-              )}
-            </div>
-          </section>
+          <div className="xl:col-span-8">
+            <RemakeVersionCenter
+              jobId={jobId}
+              manifest={manifest}
+              noteIndex={pkg?.note_index}
+              catalog={timbreCatalogQuery.data}
+              capabilities={capabilitiesQuery.data}
+              versions={versionsQuery.data ?? []}
+              previewBusy={midiPreviewMutation.isPending}
+              onPlayVersionInTopPlayer={(ver) => {
+                setPreferredPlayerSourceId(`remake_${ver.version_id}`);
+                setPreviewPlayNonce((n) => n + 1);
+              }}
+              onPreviewPlan={(plan, soloTrackId) =>
+                midiPreviewMutation.mutate({
+                  arrangementPlan: plan,
+                  soloTrackId,
+                })
+              }
+            />
+          </div>
         </div>
       )}
 
-      {/* TAB 3: Pipeline Diagnostics & Logs */}
+      {/* TAB 3: Pipeline Diagnostics */}
       {activeTab === "pipeline" && (
         <div className="space-y-4">
           {manifest.error_message && (

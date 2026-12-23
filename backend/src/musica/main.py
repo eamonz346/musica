@@ -1,6 +1,9 @@
-"""FastAPI application entrypoint for Musica Orchestrator."""
+"""FastAPI application entrypoint for Musica Orchestrator v2.0."""
 
 from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,6 +19,8 @@ _ERROR_HTTP_MAP: dict[ErrorCode, int] = {
     ErrorCode.INVALID_AUDIO: 400,
     ErrorCode.INVALID_REVIEW_POLICY: 422,
     ErrorCode.AI_PROVIDER_UNCONFIGURED: 400,
+    ErrorCode.AI_ARRANGEMENT_INVALID: 422,
+    ErrorCode.VERSION_NOT_FOUND: 404,
     ErrorCode.INVALID_STATE: 409,
     ErrorCode.PATCH_APPLY_FAILED: 422,
     ErrorCode.ENGINE_NOT_INSTALLED: 503,
@@ -28,10 +33,20 @@ def create_app(
     adapter_overrides: dict[int, BaseAdapter] | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
+
+    @asynccontextmanager
+    async def _lifespan(app_instance: FastAPI) -> AsyncIterator[None]:
+        app_instance.state.container.shutdown_event.clear()
+        try:
+            yield
+        finally:
+            app_instance.state.container.shutdown_event.set()
+
     app = FastAPI(
         title=cfg.app_name,
-        version="0.1.0",
-        description="Open-source commercial-safe AI music transcription & hybrid remake pipeline",
+        version="2.0.0",
+        description="Open-source commercial-safe AI music transcription & v2.0 stylized multi-version remake pipeline",
+        lifespan=_lifespan,
     )
     app.state.container = build_container(cfg, adapter_overrides=adapter_overrides)
 

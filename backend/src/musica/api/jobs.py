@@ -1,4 +1,4 @@
-"""Job lifecycle, SSE streaming, retry, cancel, and Stage 7 fast-remake endpoints."""
+"""Job lifecycle, SSE streaming, retry, cancel, and v2.0 multi-version Stage 7 remake endpoints."""
 
 from __future__ import annotations
 
@@ -6,12 +6,25 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from musica.api.deps import AppContainer, get_container
-from musica.domain.models import JobConfig, JobManifest, JobSummary, RemakeOverrideRequest
+from musica.domain.models import (
+    AIRemakeSuggestRequest,
+    CreateRemakeVersionRequest,
+    JobConfig,
+    JobEvent,
+    JobManifest,
+    JobSummary,
+    MidiPreviewRequest,
+    RemakeArrangementPlan,
+    RemakeVersionRecord,
+    TrackTimbreUpdateRequest,
+    UpdateRemakeVersionRequest,
+)
+from musica.domain.timbres import AuditionResponse
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
@@ -68,6 +81,7 @@ async def get_job(
 @router.get("/{job_id}/events")
 async def stream_job_events(
     job_id: str,
+    request: Request,
     container: AppContainer = Depends(get_container),
 ) -> StreamingResponse:
     if container.repo.get(job_id) is None:
@@ -75,15 +89,43 @@ async def stream_job_events(
 
     async def _event_gen() -> AsyncIterator[str]:
         sub = container.events.subscribe(job_id)
+
+        async def _next_event() -> JobEvent:
+            return await sub.__anext__()
+
         try:
-            while True:
-                try:
-                    event = await asyncio.wait_for(sub.__anext__(), timeout=15.0)
+            while not container.shutdown_event.is_set():
+                if await request.is_disconnected():
+                    return
+                next_task: asyncio.Task[JobEvent] = asyncio.create_task(_next_event())
+                stop_task: asyncio.Task[bool] = asyncio.create_task(
+                    container.shutdown_event.wait()
+                )
+                done, pending = await asyncio.wait(
+                    {next_task, stop_task},
+                    timeout=15.0,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+                if stop_task in done or container.shutdown_event.is_set():
+                    return
+                if next_task in done:
+                    try:
+                        event = next_task.result()
+                    except StopAsyncIteration:
+                        return
                     yield f"event: {event.event_type}\ndata: {event.model_dump_json()}\n\n"
-                except TimeoutError:
+                else:
                     yield ": keep-alive\n\n"
         except asyncio.CancelledError:
             return
+        finally:
+            aclose = getattr(sub, "aclose", None)
+            if callable(aclose):
+                await aclose()
 
     return StreamingResponse(
         _event_gen(),
@@ -109,10 +151,65 @@ async def retry_job(
     return await container.orchestrator.retry_job(job_id, from_stage=from_stage)
 
 
-@router.post("/{job_id}/remake", response_model=JobManifest)
-async def trigger_remake(
+@router.post("/{job_id}/remake/ai-suggest", response_model=RemakeArrangementPlan)
+async def ai_suggest_remake_plan(
     job_id: str,
-    override: RemakeOverrideRequest,
+    req: AIRemakeSuggestRequest,
+    container: AppContainer = Depends(get_container),
+) -> RemakeArrangementPlan:
+    return await container.orchestrator.ai_suggest_remake_plan(job_id, req)
+
+
+@router.get("/{job_id}/remake/versions", response_model=list[RemakeVersionRecord])
+async def list_remake_versions(
+    job_id: str,
+    container: AppContainer = Depends(get_container),
+) -> list[RemakeVersionRecord]:
+    return container.orchestrator.list_remake_versions(job_id)
+
+
+@router.post("/{job_id}/remake/versions", response_model=RemakeVersionRecord, status_code=201)
+async def create_remake_version(
+    job_id: str,
+    req: CreateRemakeVersionRequest,
+    container: AppContainer = Depends(get_container),
+) -> RemakeVersionRecord:
+    return await container.orchestrator.create_remake_version(job_id, req)
+
+
+@router.put("/{job_id}/remake/versions/{version_id}", response_model=RemakeVersionRecord)
+async def update_remake_version(
+    job_id: str,
+    version_id: str,
+    req: UpdateRemakeVersionRequest,
+    container: AppContainer = Depends(get_container),
+) -> RemakeVersionRecord:
+    return await container.orchestrator.update_and_render_remake_version(job_id, version_id, req)
+
+
+@router.delete("/{job_id}/remake/versions/{version_id}")
+async def delete_remake_version(
+    job_id: str,
+    version_id: str,
+    container: AppContainer = Depends(get_container),
+) -> dict[str, str]:
+    await container.orchestrator.delete_remake_version(job_id, version_id)
+    return {"deleted": version_id}
+
+
+@router.put("/{job_id}/timbres", response_model=JobManifest)
+async def update_track_timbres(
+    job_id: str,
+    req: TrackTimbreUpdateRequest,
     container: AppContainer = Depends(get_container),
 ) -> JobManifest:
-    return await container.orchestrator.trigger_remake_override(job_id, override)
+    return await container.orchestrator.update_track_timbres(job_id, req)
+
+
+@router.post("/{job_id}/preview-midi", response_model=AuditionResponse)
+async def preview_job_midi(
+    job_id: str,
+    req: MidiPreviewRequest,
+    container: AppContainer = Depends(get_container),
+) -> AuditionResponse:
+    return await container.orchestrator.preview_job_midi(job_id, req)

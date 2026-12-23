@@ -6,6 +6,7 @@ ENV PYTHONUNBUFFERED=1 \
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     libsndfile1 \
+    build-essential \
     git \
     curl \
     && rm -rf /var/lib/apt/lists/*
@@ -15,13 +16,24 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 WORKDIR /app
 COPY workers /app/workers
 
-# Install lightweight HTTP wrapper + isolated venvs for Demucs, Basic Pitch, ByteDance Piano, MR-MT3
+# Install lightweight HTTP wrapper + isolated venvs for Demucs, Basic Pitch, ByteDance Piano, MR-MT3, Whisper, Seed-VC, RVC v2
 RUN uv venv /opt/venvs/service && uv pip install --python /opt/venvs/service/bin/python fastapi uvicorn pydantic
 RUN uv venv /opt/venvs/demucs && uv pip install --python /opt/venvs/demucs/bin/python demucs torch torchaudio soundfile
 RUN uv venv /opt/venvs/basicpitch --python 3.11 && uv pip install --python /opt/venvs/basicpitch/bin/python basic-pitch onnxruntime "numpy<2" "setuptools<81"
 RUN uv venv /opt/venvs/piano && uv pip install --python /opt/venvs/piano/bin/python piano-transcription-inference torch librosa soundfile
 RUN uv venv /opt/venvs/mt3 && uv pip install --python /opt/venvs/mt3/bin/python librosa soundfile pretty-midi numpy
 RUN uv venv /opt/venvs/lyrics && uv pip install --python /opt/venvs/lyrics/bin/python faster-whisper
+RUN uv venv /opt/venvs/seedvc --python 3.11 && uv pip install --python /opt/venvs/seedvc/bin/python \
+    "torch>=2.4.0,<2.7.0" "torchaudio>=2.4.0,<2.7.0" "torchvision>=0.19.0,<0.22.0" \
+    librosa soundfile scipy "numpy<2" pyyaml munch einops descript-audiotools descript-audio-codec \
+    huggingface-hub "transformers>=4.44.0,<4.50.0" accelerate tqdm hydra-core omegaconf && \
+    git clone --depth 1 https://github.com/Plachtaa/seed-vc.git /app/workers/ml_seedvc/_upstream/seed-vc
+RUN uv venv /opt/venvs/rvc --python 3.11 && uv pip install --python /opt/venvs/rvc/bin/python \
+    click "torch==2.6.0" "torchaudio==2.6.0" "torchvision==0.21.0" "transformers==4.49.0" faiss-cpu \
+    librosa soundfile scipy "numpy==1.26.4" stftpitchshift praat-parselmouth pyworld torchcrepe torchfcpe \
+    onnx onnxruntime noisereduce soxr ffmpeg-python edge-tts beautifulsoup4 webrtcvad-wheels psutil \
+    requests tqdm wget huggingface-hub einops local-attention && \
+    git clone --depth 1 https://github.com/IAHispano/Applio.git /app/workers/ml_rvc/_upstream/Applio
 
 EXPOSE 8001
 CMD ["/opt/venvs/service/bin/uvicorn", "workers.ml_service.server:app", "--host", "0.0.0.0", "--port", "8001"]

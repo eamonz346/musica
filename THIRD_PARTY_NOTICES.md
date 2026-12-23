@@ -20,15 +20,23 @@ Musica follows a strict **non-invasive wrapping** and **license isolation** arch
 - **Copyright**: Copyright (c) Spotify AB.
 - **Usage**: Invoked as an isolated CLI/worker subprocess for polyphonic instrument & vocal transcription with pitch bend.
 
-### MR-MT3 (`gudgud96/MR-MT3`)
+### MR-MT3 (`gudgud96/MR-MT3`) & Omnizart
 - **License**: MIT License
-- **Copyright**: Copyright (c) Hao Hao Tan, Kin Wai Cheuk, Taemin Cho, Wei-Hsiang Liao, and Yuki Mitsufuji.
+- **Copyright**: Copyright (c) Hao Hao Tan, Kin Wai Cheuk, Taemin Cho, Wei-Hsiang Liao, and Yuki Mitsufuji (MR-MT3); Music and Culture Technology Lab, Academia Sinica (Omnizart).
 - **Usage**: Invoked as an isolated worker subprocess for multi-track accompaniment and drum transcription.
 
-### Omnizart (`Music-and-Culture-Technology-Lab/omnizart`)
+### faster-whisper (`SYSTRAN/faster-whisper`)
 - **License**: MIT License
-- **Copyright**: Copyright (c) Music and Culture Technology Lab, Academia Sinica.
-- **Usage**: Optional isolated worker subprocess for multi-instrument / chord / drum transcription.
+- **Usage**: Invoked inside isolated `workers/ml_lyrics` subprocess for word-level vocal lyric transcription.
+
+### Seed-VC (`Plachtaa/seed-vc`) — v2.0 Zero-Shot Singing Voice Conversion
+- **License**: Apache License 2.0
+- **Copyright**: Copyright (c) Plachtaa (`https://github.com/Plachtaa/seed-vc`).
+- **Usage**: Cloned unmodified and invoked as an isolated black-box CLI subprocess (`workers/ml_seedvc`) for zero-shot singing voice conversion using 5~15s reference dry vocal clips. Commercial use requires authorized/CC0 reference vocal clips.
+
+### RVC v2 Inference (`IAHispano/Applio` / `RVC-Project`) — v2.0 Singing Voice Conversion
+- **License**: MIT License (`https://github.com/IAHispano/Applio`)
+- **Usage**: Cloned unmodified and invoked as an isolated black-box CLI subprocess (`workers/ml_rvc`) for retrieval-based singing voice conversion (`.pth` + `.index` models in `assets/rvc_models/`). Commercial deployments must strictly use self-trained or commercially licensed `.pth` voice models and never unauthorized celebrity/artist voiceprints.
 
 ### Python Audio & Music Theory Core
 - **pretty_midi**: MIT License (Colin Raffel)
@@ -39,10 +47,15 @@ Musica follows a strict **non-invasive wrapping** and **license isolation** arch
 - **FastAPI / Pydantic**: MIT License
 - **google-genai**: Apache License 2.0
 
-### SoundFonts & SFZ Engine
+### SoundFonts & SFZ Studio Library
 - **MuseScore_General.sf2**: MIT License (S. Christian Collins et al., MuseScore) — Default bundled/recommended SoundFont.
+- **FluidR3_GM.sf2 (`fluid-soundfont-gm`)**: MIT License (Frank Wen) — Optional system SoundFont.
 - **GeneralUser GS**: Free for commercial music production under GeneralUser GS License v2.0 (S. Christian Collins) — Optional user-mounted SoundFont (not redistributed by Musica).
 - **sfizz (`sfizz_render`)**: BSD 2-Clause License (SFZTools).
+- **jRhodes3c SFZ**: CC BY 4.0 (samples) & CC0 (control files), Jeffrey Learman (`https://github.com/sfzinstruments/jlearman.jRhodes3d`).
+- **Ixox Flute SFZ**: CC BY 4.0, Xavier Hosxe (`https://github.com/sfzinstruments/Ixox.Flute`).
+- **Karoryfer Caveman Cosmonaut / Emilyguitar / Growlybass / Bigcat Cello / AliExpress Erhu / Virtuosity Drums SFZ**: CC0 1.0 Universal (`https://github.com/sfzinstruments`).
+- **Salamander Grand Piano V3 SFZ**: CC BY 3.0, Alexander Holm (`https://github.com/sfzinstruments/SalamanderGrandPiano`).
 
 ### Frontend Web Components
 - **React / Vite / Tailwind CSS / TanStack Query**: MIT License
@@ -56,7 +69,7 @@ Musica follows a strict **non-invasive wrapping** and **license isolation** arch
 
 The following tools are **NEVER linked into or imported by** Musica's core backend or frontend source code. They are strictly invoked as external standalone CLI executables or isolated worker containers communicating exclusively over files and JSON IPC:
 
-- **FFmpeg**: LGPL-2.1 / GPL-2.0+ (invoked via `ffmpeg` / `ffprobe` CLI subprocess)
+- **FFmpeg & Rubber Band filter**: LGPL-2.1 / GPL-2.0+ (invoked via `ffmpeg` / `ffprobe` CLI subprocess)
 - **FluidSynth**: LGPL-2.1 (invoked via `fluidsynth -ni` CLI subprocess)
 - **MuseScore**: GPL-3.0 (invoked via `mscore` / `musescore` headless CLI subprocess)
 - **LilyPond & jianpu-ly**: GPL-3.0 / Apache-2.0 (invoked via isolated CLI subprocess)

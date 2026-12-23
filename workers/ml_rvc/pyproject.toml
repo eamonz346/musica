@@ -1,0 +1,37 @@
+[project]
+name = "musica-worker-rvc"
+version = "0.2.0"
+description = "Isolated MIT RVC v2 singing voice conversion worker (wrapping unmodified IAHispano/Applio CLI)"
+requires-python = ">=3.10,<3.12"
+dependencies = [
+    "click>=8.1.7",
+    "torch==2.6.0",
+    "torchaudio==2.6.0",
+    "torchvision==0.21.0",
+    "transformers==4.49.0",
+    "faiss-cpu>=1.8.0",
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "scipy>=1.11.4",
+    "numpy==1.26.4",
+    "stftpitchshift>=1.5.1",
+    "praat-parselmouth>=0.4.4",
+    "pyworld>=0.3.4",
+    "torchcrepe>=0.0.22",
+    "torchfcpe>=0.0.4",
+    "onnx>=1.16.0",
+    "onnxruntime>=1.17.0",
+    "noisereduce>=3.0.2",
+    "soxr>=0.5.0",
+    "ffmpeg-python>=0.2.0",
+    "edge-tts>=6.1.12",
+    "beautifulsoup4>=4.12.0",
+    "webrtcvad-wheels>=2.0.11",
+    "psutil>=5.9.0",
+    "requests>=2.31.0",
+    "tqdm>=4.66.0",
+    "wget>=3.2",
+    "huggingface-hub>=0.25.0",
+    "einops>=0.8.0",
+    "local-attention>=1.9.0",
+]

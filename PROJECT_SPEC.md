@@ -1,7 +1,7 @@
 # Musica 项目工程规范（Project Specification）
 
-> **文档状态**：v1.1（需求对齐定稿版 / Single Source of Truth）  
-> **基准蓝图**：[技术路线图.excalidraw](./技术路线图.excalidraw)  
+> **文档状态**：v2.0（含阶段 7 风格化音乐重制重构 & 多版本数据库规范 / Single Source of Truth）  
+> **基准蓝图**：[技术路线图.excalidraw](./技术路线图.excalidraw) · [项目架构与逻辑图.excalidraw](./项目架构与逻辑图.excalidraw)  
 > **核心理念**：最小自研代码 · 高质量工程 · 全链路开源免费商用 · 无侵入式封装
 
 ### 需求访谈锁定决议（`/grill-me` 确认项）
@@ -540,3 +540,106 @@ musica/
 - **M2 · 校验闭环与前端工作台（阶段 5 + Frontend）**：接入 Gemini / `gpt6.3a` 统一 AI 校验适配器；交付前端三视图（含 OSMD 曲谱、wavesurfer 多轨审听、轻量钢琴卷帘微调签发）。
 - **M3 · 曲谱渲染与混合音频重制（阶段 6 ~ 7）**：接入 MuseScore CLI（及可选简谱 CLI）、置信度分流器、FluidSynth + `MuseScore_General.sf2`、`sfizz_render`、独立 GPL Synth Worker（Surge XT / Dexed）、FFmpeg + `pyloudnorm` `-14 LUFS` 自动混音。
 - **M4 · 验收与交付硬化**：补齐真实引擎端到端冒烟测试、Docker Compose 隔离部署清单、开源合规核查与使用文档。
+
+---
+
+## 11. v2.0 演进规范：阶段 7 风格化音乐重制重构与多版本持久化（`/grill-me` 锁定决议）
+
+> **状态**：架构与数据契约已定稿（对齐 [项目架构与逻辑图.excalidraw](./项目架构与逻辑图.excalidraw)），待后续独立迭代落地代码实现。
+
+### 11.1 重制目标重构（从“复刻原录音”转向“风格化再创作 + 无限人声换声”）
+
+旧版阶段 7 以「尽量贴近原音频」为目标（低置信度 `<0.65` 自动回退 Demucs 原分轨、自动对齐原轨 RMS 比例，且人声仅依赖有限的 DiffSinger 声库）。v2.0 将音乐重制彻底重构为**面向差异化创作的风格化重制引擎**：
+
+1. **乐器轨取消自动原轨回退**：乐器轨（钢琴/贝斯/吉他/鼓/伴奏）默认 **100% 由校验后的乐谱/MIDI + 所选新音色重新合成**，不再因低置信度自动回退原分轨，使编曲质感与原音频明显区分。
+2. **人声轨彻底替换为 RVC v2 + Seed-VC 歌声转换（替代 DiffSinger SVS）**：
+   - 放弃声库稀少、唱腔偏机械的 DiffSinger SVS，改用 **RVC v2（海量模型库）+ Seed-VC（5~15s 参考音频零样本换声）**，基于阶段 2 分离出的 `vocals.wav`（或用户上传的自录干声）保留真人细腻呼吸、颤音与情感，将声线彻底转换为全新歌手（亦可选用器乐替代人声主奏做纯音乐改编）。
+   - **取舍说明**：纯换声方案（SVC）音质情感最接近真人且声线无限，不支持在乐谱中修改歌词后重新唱出新字。
+3. **保留显式手动开关**：Demucs 分轨缓存用于阶段 3 扒谱、阶段 5 审听与人声换声输入；仅当用户**显式手动勾选**「保留某原分轨」或**上传自录干声**时，才直接将该干声原样混入阶段 7。
+4. **三种音色/声线配器模式（纯手动 / AI 自动 / 人机协同）**：
+   - `manual`（纯手动选色）：用户在工作台从 `TimbreCatalog` 逐轨挑选乐器音色与人声声线（RVC 模型 / Seed-VC 参考样本 / 器乐主奏）并试听渲染。
+   - `ai_auto`（AI 按风格自动配器直出）：外部大模型根据「目标风格提示词 + 乐谱摘要 + 实时 `TimbreCatalog`」生成完整配器与声线方案并直接渲染。
+   - `ai_draft_then_human`（AI 出草案 → 人工试听微调再渲染）：AI 先生成带选色理由的草案，用户试听微调后触发渲染。
+5. **AI 自动选音色约束（无本地模板降级）**：
+   - 复用 `ai_provider_configs` 中的外部大模型（**Gemini ⊕ GPT 严格单 AI 互斥**），**不提供本地静态模板降级**；未配置可用 AI Provider 时提示配置或切换手动模式。
+   - 校验层强制约束 AI 只能返回当前 `TimbreCatalog` 中真实存在的音色 ID、RVC 模型 ID 或 Seed-VC 参考样本 ID。
+
+### 11.2 音色与声线资产来源（Drop-in 自动扫描 → `TimbreCatalog`）
+
+后端 [timbre_service.py](./backend/src/musica/timbre_service.py) 实时扫描以下 **5 大本地开源/合规资产目录**，免改代码即可热插拔扩充，汇总成统一 `TimbreCatalog` 供给前端与 AI：
+
+| 资产类型 | 本地目录 | 渲染引擎 & 隔离方式 | 协议与商用合规说明 |
+| :--- | :--- | :--- | :--- |
+| **录音室级 SFZ 采样** | `assets/sfz/` | `sfizz_render`（CLI 子进程） | BSD-2 + CC0 / CC-BY（已内置 Salamander 大钢琴、jRhodes3c、Virtuosity 鼓、Emily 吉他、Growlybass、Cello、Erhu、Flute、Synths 等） |
+| **128 GM 通用音色库** | `assets/soundfonts/` | `FluidSynth`（LGPL CLI 隔离） | MIT（默认 `MuseScore_General.sf2`） |
+| **电子合成器 VST3 预设** | `assets/presets/` & 系统路径 | `gpl_synth_worker`（Surge XT / Dexed） | GPL-3.0（独立子进程/容器严格隔离） |
+| **RVC v2 声线模型库** | `assets/rvc_models/`（`.pth` + `.index`） | `workers/ml_rvc/`（独立 `uv` venv / GPU） | 代码 MIT；**商用必须使用合规授权/自录训练模型，严禁未授权真人/明星声纹** |
+| **Seed-VC 零样本参考库** | `assets/vc_references/`（5~15s 干声 WAV） | `workers/ml_seedvc/`（独立 `uv` venv / GPU） | 代码 Apache-2.0；**仅限使用 CC0/授权素材或用户本人自录参考样本** |
+
+### 11.3 差异化编曲、换声与非复刻混音链
+
+彻底脱离原轨 RMS 对齐，阶段 7 按目标配器方案执行以下处理链：
+
+1. **全局 / 分轨乐理变换**：支持可选 **移调（`transpose_semitones`，±12 半音）** 与 **速度缩放（`bpm_scale`，`0.85x ~ 1.25x`）**（同步作用于乐器 MIDI 与人声 RVC/Seed-VC 的 `f0_up_key` / 时间拉伸）。
+2. **人声换声处理（替代 DiffSinger）**：
+   - **RVC v2 模式**：对人声干声执行检索式歌声转换，支持 `f0_up_key`（移调）、`formant_shift`（共振峰男女声/质感调节）、`index_rate`（音色相似度）与 `protect`（清辅音保护）；
+   - **Seed-VC 零样本模式**：以 5~15s 目标参考音频直接驱动零样本歌声转换（支持扩散步数与移调），无需训练模型即可获得无限声线；
+   - **器乐主奏模式**：跳过人声干声，用所选 SFZ / GM / VST3 器乐演奏校验后的人声主旋律乐谱。
+3. **乐器风格化人性化与渲染**：按目标风格选择人性化预设（`natural` / `lofi_swing` / `tight_groove` / `expressive_ballad`），施加确定性微时序、和弦滚奏、连音延伸与钢琴 `CC64` 延音踏板，再由 `sfizz` / `FluidSynth` / `Surge XT · Dexed` 渲染分轨 WAV。
+4. **独立风格混音与母带**：
+   - 每轨支持独立 **音量推子（`gain_db`）**、**声像定位（`pan` ∈ `[-1.0, +1.0]`）**、**空间混响发送（`reverb_preset` / `reverb_mix`）** 与 **8 种频段避让 EQ**；
+   - 总线经 FFmpeg `amix` → 胶水压缩（`acompressor`）→ EBU R128 响度标准化（`-14.0 LUFS` / `TP ≤ -1.0 dBTP`）→ `pyloudnorm` 实测校验 → 编码 WAV 24-bit / FLAC L5 / MP3 320k。
+
+### 11.4 数据库结构扩展：新增 `remake_versions` 表（支持同曲多风格版本）
+
+为支持同一任务保存多版不同风格/声线的重制成品（例如「男声摇滚版」「国风二胡主奏版」「零样本 Lo-fi 女声版」）并随时 A/B 试听切换，SQLite WAL（`data/musica.db`）扩展为 **3 张表**：
+
+1. **`jobs`**（现有）：核心任务元数据、13 态状态机、5 策略 XOR 与 `manifest_json`（与 `data/jobs/{job_id}/manifest.json` 1:1 原子镜像）。
+2. **`ai_provider_configs`**（现有）：Gemini / GPT Base URL、掩码 API Key、协议探测、排序模型列表与活体冒烟记录，供阶段 5 校验与阶段 7 AI 自动配器共享。
+3. **`remake_versions`**（v2.0 新增）：
+
+```sql
+CREATE TABLE IF NOT EXISTS remake_versions (
+    version_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL,
+    version_name TEXT NOT NULL,
+    timbre_mode TEXT NOT NULL,          -- 'manual' | 'ai_auto' | 'ai_draft_then_human'
+    vocal_engine TEXT NOT NULL,         -- 'rvc_v2' | 'seed_vc' | 'instrument_lead' | 'manual_original'
+    vocal_model_or_ref TEXT,            -- RVC 模型 ID 或 Seed-VC 5~15s 参考音频路径
+    style_prompt TEXT NOT NULL DEFAULT '',
+    ai_provider TEXT,                   -- NULL | 'gemini' | 'gpt63a'
+    transpose_semitones INTEGER NOT NULL DEFAULT 0,
+    bpm_scale REAL NOT NULL DEFAULT 1.0,
+    humanize_style TEXT NOT NULL DEFAULT 'natural',
+    arrangement_plan_json TEXT NOT NULL, -- 结构化 RemakeArrangementPlan（各轨音色/换声参数/声像/混响/EQ/增益）
+    output_format TEXT NOT NULL DEFAULT 'flac',
+    output_relpath TEXT,                -- data/jobs/{job_id}/07_remake/v_{version_id}/final_remake.{ext}
+    measured_lufs REAL,
+    status TEXT NOT NULL DEFAULT 'DRAFT', -- DRAFT | RENDERING | COMPLETED | FAILED
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (job_id) REFERENCES jobs(job_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_remake_versions_job_created
+    ON remake_versions(job_id, created_at DESC);
+```
+
+对应磁盘工作区 `data/jobs/{job_id}/07_remake/` 演进为按版本隔离落盘：
+
+```text
+07_remake/
+└── v_{version_id}/
+    ├── arrangement_plan.json      # AI 或人工最终确认的风格配器与人声换声方案
+    ├── track_midis/               # 经移调/变速/人性化后的乐器分轨 MIDI
+    ├── rendered_stems/            # 各轨渲染 WAV（RVC/Seed-VC 换声 + SFZ/VST3/FluidSynth + 手动干声）
+    └── final_remake.{wav|flac|mp3}# -14.0 LUFS 风格化母带成品
+```
+
+### 11.5 v2.0 重制 API 规划（增量扩展）
+
+| 方法与路径 | 说明 |
+| :--- | :--- |
+| `POST /api/v1/jobs/{job_id}/remake/ai-suggest` | 调用外部 AI（Gemini ⊕ GPT）基于风格提示词 + 乐谱摘要 + 可用 `TimbreCatalog` 生成 `RemakeArrangementPlan` 草案（无本地模板降级） |
+| `GET /api/v1/jobs/{job_id}/remake/versions` | 列出该任务全部风格重制版本（支持前端 A/B 对比试听） |
+| `POST /api/v1/jobs/{job_id}/remake/versions` | 创建新重制版本（支持手动方案、AI 直出或基于 AI 草案微调）并触发阶段 7 独立渲染 |
+| `DELETE /api/v1/jobs/{job_id}/remake/versions/{version_id}` | 删除指定重制版本及其 `07_remake/v_{version_id}/` 产物目录 |

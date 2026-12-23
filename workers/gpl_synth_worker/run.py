@@ -38,10 +38,19 @@ def main() -> None:
     midi_path = Path(spec["midi_path"])
     output_wav = Path(spec["output_wav"])
     vst3_dir = Path(spec.get("vst3_dir", "/usr/lib/vst3"))
+    synth_preset = spec.get("synth_preset")
     sr = int(spec.get("sample_rate", 44100))
 
     plugin_path = _find_vst3(vst3_dir, backend)
     instrument = load_plugin(str(plugin_path))
+    if synth_preset:
+        preset_path = Path(str(synth_preset))
+        if preset_path.exists() and preset_path.is_file():
+            try:
+                instrument.raw_state = preset_path.read_bytes()
+            except Exception:
+                # Some plugins reject foreign preset chunks; fall back gracefully to default patch
+                pass
 
     mid = mido.MidiFile(str(midi_path))
     messages: list[mido.Message] = []

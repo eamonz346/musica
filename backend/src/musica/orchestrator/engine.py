@@ -1,4 +1,4 @@
-"""7-stage Pipeline Orchestrator with XOR review routing, Max Retry=2 loop, and fast Stage 7 remix."""
+"""7-stage Pipeline Orchestrator with XOR review routing, Max Retry=2 loop, and v2.0 multi-version stylized remake."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from musica.adapters.base import AdapterResult, PipelineError, StageContext
 from musica.adapters.s4_theory import (
@@ -22,10 +22,20 @@ from musica.adapters.s4_theory import (
     parse_musicxml_to_note_index_sync,
     render_lilypond_previews_sync,
 )
+from musica.adapters.s7_ai_arranger import generate_ai_arrangement_plan
+from musica.ai_providers import AIProviderStore
 from musica.config import Settings
 from musica.db.repository import JobRepository
 from musica.domain.engraver import detect_chords_from_audio_or_notes
-from musica.domain.enums import EngravingProfile, ErrorCode, JobStatus, ReviewVerdict
+from musica.domain.enums import (
+    EngravingProfile,
+    ErrorCode,
+    JobStatus,
+    RemakeVersionStatus,
+    ReviewVerdict,
+    TimbreMode,
+    TrackRoute,
+)
 from musica.domain.lyrics import (
     ASRTranscript,
     align_lyrics_to_notes,
@@ -34,14 +44,20 @@ from musica.domain.lyrics import (
     reconcile_asr_with_reference,
 )
 from musica.domain.models import (
+    AIRemakeSuggestRequest,
     BeatGrid,
+    CreateRemakeVersionRequest,
     JobConfig,
     JobEvent,
     JobManifest,
-    RemakeOverrideRequest,
+    MidiPreviewRequest,
+    RemakeArrangementPlan,
+    RemakeVersionRecord,
     ReviewPackage,
     StageRecord,
-    TrackRemakePlan,
+    TrackOverride,
+    TrackTimbreUpdateRequest,
+    UpdateRemakeVersionRequest,
     utc_now_iso,
 )
 from musica.domain.patch import (
@@ -52,9 +68,19 @@ from musica.domain.patch import (
     ScorePatch,
     SetKeySignatureOp,
 )
+from musica.domain.timbres import AuditionResponse
 from musica.orchestrator.events import EventBus
 from musica.orchestrator.router import RemakeRouter, ReviewRouter
 from musica.orchestrator.runner import SubprocessRunner
+from musica.timbre_service import (
+    apply_gm_programs_to_midi,
+    build_timbre_catalog,
+    default_studio_sfz_by_track,
+    detect_available_synths,
+    discover_rvc_models,
+    discover_vc_references,
+    render_job_midi_preview,
+)
 
 if TYPE_CHECKING:
     from musica.adapters.registry import AdapterRegistry
@@ -62,16 +88,16 @@ if TYPE_CHECKING:
 _STAGE_NAMES: dict[int, str] = {
     1: "音频预处理与节拍切片",
     2: "前置音源分离 (Demucs v4)",
-    3: "分轨定向扒谱",
+    3: "分轨定向扒谱与歌词识别",
     4: "乐理清洗、量化与校验封装",
     5: "校验闭环 (三选一 / 人机三选二)",
-    6: "成品曲谱导出 (五线谱 / 简谱)",
-    7: "混合音频重制与 -14 LUFS 自动混音",
+    6: "成品曲谱交付包导出 (五线谱 / 简谱)",
+    7: "v2.0 风格化多版本重制与换声混音",
 }
 
 
 class PipelineOrchestrator:
-    """Drives the 7-stage transcription and hybrid remake state machine."""
+    """Drives the 7-stage transcription state machine and independent multi-version Stage 7 remake jobs."""
 
     def __init__(
         self,
@@ -79,16 +105,20 @@ class PipelineOrchestrator:
         repo: JobRepository,
         events: EventBus,
         registry: AdapterRegistry,
+        *,
+        ai_store: AIProviderStore | None = None,
     ) -> None:
         self.settings = settings
         self.repo = repo
         self.events = events
         self.registry = registry
+        self.ai_store = ai_store or AIProviderStore(settings.db_path)
         self.runner = SubprocessRunner(
             gpu_slots=settings.gpu_slots,
             default_timeout_sec=settings.subprocess_timeout_sec,
         )
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._version_tasks: dict[str, asyncio.Task[None]] = {}
 
     def _init_stages(self) -> dict[str, StageRecord]:
         return {
@@ -116,6 +146,35 @@ class PipelineOrchestrator:
             )
         )
 
+    def _resolve_remake_ai_provider(
+        self,
+        requested: Literal["gemini", "gpt63a"] | None,
+        fallback_policy_provider: str | None,
+    ) -> Literal["gemini", "gpt63a"]:
+        caps = self.registry.system_capabilities(self.settings)
+        if requested in ("gemini", "gpt63a"):
+            if not caps.ai_providers.get(requested, False):
+                label = "Gemini" if requested == "gemini" else "GPT"
+                raise PipelineError(
+                    ErrorCode.AI_PROVIDER_UNCONFIGURED,
+                    f"AI 自动配器所选模型 {label} 未配置，请先在「AI 模型配置」完成设置或改选纯手动模式",
+                )
+            return requested
+        if fallback_policy_provider in ("gemini", "gpt63a") and caps.ai_providers.get(
+            fallback_policy_provider, False
+        ):
+            return fallback_policy_provider  # type: ignore[return-value]
+        if caps.ai_providers.get("gemini", False) and not caps.ai_providers.get("gpt63a", False):
+            return "gemini"
+        if caps.ai_providers.get("gpt63a", False) and not caps.ai_providers.get("gemini", False):
+            return "gpt63a"
+        if caps.ai_providers.get("gemini", False):
+            return "gemini"
+        raise PipelineError(
+            ErrorCode.AI_PROVIDER_UNCONFIGURED,
+            "使用 AI 自动选音色前，请先配置并冒烟测试至少一个 AI 提供商（Gemini 或 GPT）",
+        )
+
     async def create_job(
         self,
         *,
@@ -125,7 +184,6 @@ class PipelineOrchestrator:
     ) -> JobManifest:
         ReviewRouter.validate_policy(config.review_policy)
 
-        # Validate AI provider availability upfront
         provider = ReviewRouter.ai_provider_for(config.review_policy)
         if provider:
             caps = self.registry.system_capabilities(self.settings)
@@ -135,6 +193,14 @@ class PipelineOrchestrator:
                     ErrorCode.AI_PROVIDER_UNCONFIGURED,
                     f"所选校验策略需要 {label}，请先在「AI 模型配置」中填写 Base URL、API Key，执行冒烟测试并选择模型",
                 )
+
+        if config.remake.enabled and config.remake.timbre_mode in (
+            TimbreMode.AI_AUTO,
+            TimbreMode.AI_DRAFT_THEN_HUMAN,
+        ):
+            config.remake.ai_provider = self._resolve_remake_ai_provider(
+                config.remake.ai_provider, provider
+            )
 
         job_id = uuid.uuid4().hex[:12]
         jdir = self.repo.job_dir(job_id)
@@ -162,17 +228,14 @@ class PipelineOrchestrator:
         self._schedule(job_id, start_stage=1)
         return manifest
 
-    def _schedule(self, job_id: str, *, start_stage: int, remake_only: bool = False) -> None:
+    def _schedule(self, job_id: str, *, start_stage: int) -> None:
         existing = self._tasks.get(job_id)
         if existing and not existing.done():
             return
 
         async def _runner() -> None:
             try:
-                if remake_only:
-                    await self._run_remake_only(job_id)
-                else:
-                    await self._run_pipeline(job_id, start_stage=start_stage)
+                await self._run_pipeline(job_id, start_stage=start_stage)
             except asyncio.CancelledError:
                 manifest = self.repo.get(job_id)
                 if manifest and manifest.status != JobStatus.CANCELLED:
@@ -278,7 +341,6 @@ class PipelineOrchestrator:
         if start_stage <= 3:
             await self._run_stage(manifest, 3, JobStatus.TRANSCRIBING, 38.0, 55.0)
 
-        # Stage 4 <-> Stage 5 Review & Patch Loop (Max Retry = 2)
         if start_stage <= 5:
             next_stage = max(start_stage, 4)
             while True:
@@ -292,7 +354,6 @@ class PipelineOrchestrator:
                         round=manifest.retry_round,
                     )
 
-                # Stage 5: Review Policy Router (strict XOR)
                 policy = manifest.config.review_policy
                 provider = ReviewRouter.ai_provider_for(policy)
                 s5_record = manifest.stages["5"]
@@ -300,7 +361,6 @@ class PipelineOrchestrator:
                 s5_record.started_at = s5_record.started_at or utc_now_iso()
 
                 if provider is None:
-                    # human_only
                     manifest.status = JobStatus.REVIEW_HUMAN_PENDING
                     manifest.current_stage = 5
                     manifest.progress = 72.0
@@ -312,7 +372,6 @@ class PipelineOrchestrator:
                     )
                     return
 
-                # Run selected single AI reviewer (Gemini XOR gpt6.3a)
                 manifest.status = JobStatus.REVIEW_AI
                 manifest.current_stage = 5
                 manifest.progress = 72.0
@@ -363,7 +422,6 @@ class PipelineOrchestrator:
                     return
 
                 if decision.next_action == "retry_patch" and report.suggested_patch is not None:
-                    # Persist applied patch and re-enter Stage 4
                     patch_dir = self.repo.job_dir(job_id) / f"05_review/round_{manifest.retry_round}"
                     patch_dir.mkdir(parents=True, exist_ok=True)
                     patch_file = patch_dir / "applied_patch.json"
@@ -380,18 +438,54 @@ class PipelineOrchestrator:
                     next_stage = 4
                     continue
 
-                # Pass -> proceed to Stage 6 & 7
                 s5_record.status = "done"
                 s5_record.finished_at = utc_now_iso()
                 s5_record.metrics["final_round"] = manifest.retry_round
                 s5_record.metrics["verdict"] = report.verdict.value
-                await self._emit(manifest, "stage_done", f"{provider} 校验通过，进入导出与重制")
+                await self._emit(manifest, "stage_done", f"{provider} 校验通过，进入导出与风格化重制")
                 break
 
         await self._run_export_and_remake(manifest)
 
+    def _load_note_index_and_stems(
+        self, manifest: JobManifest
+    ) -> tuple[NoteIndex, dict[str, str]]:
+        jdir = self.repo.job_dir(manifest.job_id)
+        ni_path = jdir / f"04_score_draft/round_{manifest.retry_round}/note_index.json"
+        if not ni_path.exists():
+            raise PipelineError(ErrorCode.INVALID_STATE, "当前任务乐谱索引尚未生成")
+        ni = NoteIndex.model_validate(json.loads(ni_path.read_text(encoding="utf-8")))
+        s2 = manifest.stages.get("2")
+        stems = (
+            {
+                k: v
+                for k, v in s2.artifacts.items()
+                if k != "stems_meta" and v.endswith(".wav")
+            }
+            if s2 is not None
+            else {}
+        )
+        if manifest.custom_vocal_relpath:
+            stems["vocals"] = manifest.custom_vocal_relpath
+        return ni, stems
+
+    def _build_default_plan(self, manifest: JobManifest) -> RemakeArrangementPlan:
+        ni, stems = self._load_note_index_and_stems(manifest)
+        rvc_models = discover_rvc_models(self.settings)
+        vc_refs = discover_vc_references(self.settings)
+        return RemakeRouter.build_plan(
+            config=manifest.config,
+            note_index=ni,
+            stem_relpaths=stems,
+            available_synths=detect_available_synths(self.settings),
+            track_timbres=manifest.track_timbres,
+            preferred_sfz_by_track=default_studio_sfz_by_track(self.settings),
+            default_rvc_model=rvc_models[0].id if rvc_models else None,
+            default_vc_ref=vc_refs[0].id if vc_refs else None,
+        )
+
     async def _run_export_and_remake(self, manifest: JobManifest) -> None:
-        """Execute Stage 6 (Score Export) and Stage 7 (Hybrid Remake) in parallel."""
+        """Execute Stage 6 (Score Export) and initial Stage 7 version v1 in parallel."""
         manifest.status = JobStatus.EXPORT_AND_REMAKE
         manifest.current_stage = 6
         manifest.progress = 82.0
@@ -402,7 +496,11 @@ class PipelineOrchestrator:
             manifest.stages["7"].started_at = utc_now_iso()
         else:
             manifest.stages["7"].status = "skipped"
-        await self._emit(manifest, "progress", "校验通过：并行执行阶段 6（曲谱导出）与阶段 7（混合音轨重制）")
+        await self._emit(
+            manifest,
+            "progress",
+            "校验通过：并行执行阶段 6（曲谱交付包导出）与阶段 7（首版风格化重制）",
+        )
 
         async def _exec_s6() -> AdapterResult:
             t0 = time.perf_counter()
@@ -430,16 +528,94 @@ class PipelineOrchestrator:
             if not manifest.config.remake.enabled:
                 return None
             t0 = time.perf_counter()
+            rcfg = manifest.config.remake
+            ni, stems = self._load_note_index_and_stems(manifest)
+
+            if rcfg.timbre_mode in (TimbreMode.AI_AUTO, TimbreMode.AI_DRAFT_THEN_HUMAN):
+                ai_prov = self._resolve_remake_ai_provider(
+                    rcfg.ai_provider, manifest.config.review_policy.ai_provider
+                )
+                catalog = build_timbre_catalog(self.settings)
+                plan = await generate_ai_arrangement_plan(
+                    settings=self.settings,
+                    ai_store=self.ai_store,
+                    ai_provider=ai_prov,
+                    style_prompt=rcfg.style_prompt or "现代流行精致重制编曲，层次分明",
+                    note_index=ni,
+                    stem_relpaths=stems,
+                    catalog=catalog,
+                    timbre_mode=rcfg.timbre_mode,
+                    output_format=rcfg.output_format,
+                    preferred_vocal_engine=rcfg.vocal_engine,
+                )
+            else:
+                plan = self._build_default_plan(manifest)
+
+            vid = uuid.uuid4().hex[:10]
+            initial_status = (
+                RemakeVersionStatus.DRAFT
+                if rcfg.timbre_mode == TimbreMode.AI_DRAFT_THEN_HUMAN
+                else RemakeVersionStatus.RENDERING
+            )
+            record = RemakeVersionRecord(
+                version_id=vid,
+                job_id=manifest.job_id,
+                version_name=plan.version_name or rcfg.version_name,
+                timbre_mode=rcfg.timbre_mode,
+                vocal_engine=plan.vocal_engine,
+                vocal_model_or_ref=plan.vocal_model_or_ref,
+                style_prompt=plan.style_prompt,
+                ai_provider=plan.ai_provider,
+                transpose_semitones=plan.transpose_semitones,
+                bpm_scale=plan.bpm_scale,
+                humanize_style=plan.humanize_style,
+                arrangement_plan=plan,
+                output_format=plan.output_format,
+                status=initial_status,
+            )
+            self.repo.save_remake_version(record)
+            manifest.active_remake_version_id = vid
+            manifest.remake_plan = plan
+
+            st7 = manifest.stages["7"]
+            if initial_status == RemakeVersionStatus.DRAFT:
+                elapsed = round(time.perf_counter() - t0, 3)
+                st7.status = "done"
+                st7.finished_at = utc_now_iso()
+                st7.duration_sec = elapsed
+                st7.metrics["mode"] = "ai_draft_ready"
+                st7.metrics["version_id"] = vid
+                return AdapterResult(success=True, artifacts={"version_id": vid})
+
             res = await self.registry.get_stage_adapter(7, self.settings).execute(
-                self._make_ctx(manifest)
+                self._make_ctx(manifest, version_id=vid, arrangement_plan=plan)
             )
             elapsed = round(time.perf_counter() - t0, 3)
             if not res.success:
+                record.status = RemakeVersionStatus.FAILED
+                record.error_message = res.error_message or "阶段 7 渲染失败"
+                self.repo.save_remake_version(record)
                 raise PipelineError(
                     res.error_code or ErrorCode.ENGINE_FAILED,
-                    res.error_message or "阶段 7 混合音频重制失败",
+                    res.error_message or "阶段 7 风格化重制失败",
                 )
-            st7 = manifest.stages["7"]
+
+            plan_rel = res.artifacts.get("arrangement_plan") or res.artifacts.get("remake_plan")
+            if plan_rel:
+                p_file = self.repo.job_dir(manifest.job_id) / plan_rel
+                if p_file.exists():
+                    plan = RemakeArrangementPlan.model_validate(
+                        json.loads(p_file.read_text(encoding="utf-8"))
+                    )
+            out_rel = res.artifacts.get("remake_audio")
+            lufs_val = res.metrics.get("measured_lufs")
+            record.arrangement_plan = plan
+            record.output_relpath = out_rel
+            record.measured_lufs = float(lufs_val) if isinstance(lufs_val, int | float) else None
+            record.status = RemakeVersionStatus.COMPLETED
+            record.warnings = list(res.warnings)
+            self.repo.save_remake_version(record)
+
             st7.status = "done"
             st7.finished_at = utc_now_iso()
             st7.duration_sec = elapsed
@@ -447,14 +623,8 @@ class PipelineOrchestrator:
             st7.metrics.update(res.metrics)
             st7.warnings.extend(res.warnings)
             manifest.warnings.extend(res.warnings)
-            if "remake_audio" in res.artifacts:
-                manifest.remake_output_relpath = res.artifacts["remake_audio"]
-            plan_rel = res.artifacts.get("remake_plan")
-            if plan_rel:
-                plan_file = self.repo.job_dir(manifest.job_id) / plan_rel
-                manifest.remake_plan = TrackRemakePlan.model_validate(
-                    json.loads(plan_file.read_text(encoding="utf-8"))
-                )
+            manifest.remake_output_relpath = out_rel
+            manifest.remake_plan = plan
             return res
 
         await asyncio.gather(_exec_s6(), _exec_s7())
@@ -462,31 +632,270 @@ class PipelineOrchestrator:
         manifest.status = JobStatus.COMPLETED
         manifest.current_stage = 7
         manifest.progress = 100.0
-        await self._emit(manifest, "completed", "全流程已完成：高精度曲谱与混合重制成品已就绪")
+        await self._emit(manifest, "completed", "全流程已完成：高精度曲谱与 v2.0 风格化重制已就绪")
 
-    async def _run_remake_only(self, job_id: str) -> None:
+    async def ai_suggest_remake_plan(
+        self, job_id: str, req: AIRemakeSuggestRequest
+    ) -> RemakeArrangementPlan:
+        """Invoke external single AI (Gemini XOR GPT) to suggest a whitelist-verified RemakeArrangementPlan."""
         manifest = self.repo.get(job_id)
         if manifest is None:
-            return
-        res = await self._run_stage(
-            manifest,
-            7,
-            JobStatus.REMAKING,
-            85.0,
-            100.0,
-            use_existing_plan=True,
+            raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
+        ni, stems = self._load_note_index_and_stems(manifest)
+        catalog = build_timbre_catalog(self.settings)
+        plan = await generate_ai_arrangement_plan(
+            settings=self.settings,
+            ai_store=self.ai_store,
+            ai_provider=req.ai_provider,
+            style_prompt=req.style_prompt,
+            note_index=ni,
+            stem_relpaths=stems,
+            catalog=catalog,
+            timbre_mode=TimbreMode.AI_DRAFT_THEN_HUMAN,
+            output_format=req.output_format,
+            preferred_vocal_engine=req.preferred_vocal_engine,
         )
-        if "remake_audio" in res.artifacts:
-            manifest.remake_output_relpath = res.artifacts["remake_audio"]
-        plan_rel = res.artifacts.get("remake_plan")
-        if plan_rel:
-            plan_file = self.repo.job_dir(job_id) / plan_rel
-            manifest.remake_plan = TrackRemakePlan.model_validate(
-                json.loads(plan_file.read_text(encoding="utf-8"))
+        if req.version_name and req.version_name.strip():
+            plan.version_name = req.version_name.strip()
+        return plan
+
+    def list_remake_versions(self, job_id: str) -> list[RemakeVersionRecord]:
+        if self.repo.get(job_id) is None:
+            raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
+        return self.repo.list_remake_versions(job_id)
+
+    def _schedule_version_render(self, job_id: str, version_id: str) -> None:
+        task_key = f"{job_id}:{version_id}"
+        existing = self._version_tasks.get(task_key)
+        if existing and not existing.done():
+            return
+
+        async def _render_worker() -> None:
+            record = self.repo.get_remake_version(job_id, version_id)
+            manifest = self.repo.get(job_id)
+            if record is None or manifest is None:
+                return
+            record.status = RemakeVersionStatus.RENDERING
+            record.error_message = None
+            record.warnings.clear()
+            self.repo.save_remake_version(record)
+            await self.events.publish(
+                JobEvent(
+                    job_id=job_id,
+                    event_type="remake_version",
+                    status=manifest.status,
+                    stage=7,
+                    progress=90.0,
+                    message=f"正在渲染风格版本「{record.version_name}」…",
+                    data={"version_id": version_id, "version_status": "RENDERING"},
+                )
             )
-        manifest.status = JobStatus.COMPLETED
-        manifest.progress = 100.0
-        await self._emit(manifest, "completed", "阶段 7 自定义分轨混音重制已完成")
+            try:
+                res = await self.registry.get_stage_adapter(7, self.settings).execute(
+                    self._make_ctx(
+                        manifest,
+                        version_id=version_id,
+                        arrangement_plan=record.arrangement_plan,
+                    )
+                )
+                if not res.success:
+                    raise PipelineError(
+                        res.error_code or ErrorCode.ENGINE_FAILED,
+                        res.error_message or "版本渲染失败",
+                    )
+                plan_rel = res.artifacts.get("arrangement_plan") or res.artifacts.get("remake_plan")
+                plan = record.arrangement_plan
+                if plan_rel:
+                    p_file = self.repo.job_dir(job_id) / plan_rel
+                    if p_file.exists():
+                        plan = RemakeArrangementPlan.model_validate(
+                            json.loads(p_file.read_text(encoding="utf-8"))
+                        )
+                out_rel = res.artifacts.get("remake_audio")
+                lufs_val = res.metrics.get("measured_lufs")
+                record.arrangement_plan = plan
+                record.output_relpath = out_rel
+                record.measured_lufs = (
+                    float(lufs_val) if isinstance(lufs_val, int | float) else None
+                )
+                record.status = RemakeVersionStatus.COMPLETED
+                record.warnings = list(res.warnings)
+                self.repo.save_remake_version(record)
+
+                latest_manifest = self.repo.get(job_id)
+                if latest_manifest is not None:
+                    latest_manifest.active_remake_version_id = version_id
+                    latest_manifest.remake_output_relpath = out_rel
+                    latest_manifest.remake_plan = plan
+                    self.repo.save(latest_manifest)
+                    await self.events.publish(
+                        JobEvent(
+                            job_id=job_id,
+                            event_type="remake_version",
+                            status=latest_manifest.status,
+                            stage=7,
+                            progress=100.0,
+                            message=f"风格版本「{record.version_name}」渲染完成（{record.measured_lufs or -14.0} LUFS）",
+                            data={
+                                "version_id": version_id,
+                                "version_status": "COMPLETED",
+                                "output_relpath": out_rel,
+                            },
+                        )
+                    )
+            except Exception as exc:
+                record.status = RemakeVersionStatus.FAILED
+                record.error_message = exc.message if isinstance(exc, PipelineError) else str(exc)
+                self.repo.save_remake_version(record)
+                cur_manifest = self.repo.get(job_id)
+                if cur_manifest is not None:
+                    await self.events.publish(
+                        JobEvent(
+                            job_id=job_id,
+                            event_type="remake_version",
+                            status=cur_manifest.status,
+                            stage=7,
+                            progress=100.0,
+                            message=f"风格版本「{record.version_name}」渲染失败：{record.error_message}",
+                            data={"version_id": version_id, "version_status": "FAILED"},
+                        )
+                    )
+            finally:
+                self._version_tasks.pop(task_key, None)
+
+        self._version_tasks[task_key] = asyncio.create_task(
+            _render_worker(), name=f"musica-remake-{job_id}-{version_id}"
+        )
+
+    async def create_remake_version(
+        self, job_id: str, req: CreateRemakeVersionRequest
+    ) -> RemakeVersionRecord:
+        """Create a new Stage 7 stylized remake version without altering COMPLETED job status."""
+        manifest = self.repo.get(job_id)
+        if manifest is None:
+            raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
+        s4_done = manifest.stages.get("4") is not None and manifest.stages["4"].status == "done"
+        if not s4_done and manifest.status != JobStatus.COMPLETED:
+            raise PipelineError(
+                ErrorCode.INVALID_STATE, "乐谱尚未生成，无法创建风格重制版本"
+            )
+
+        if req.arrangement_plan is not None:
+            plan = req.arrangement_plan.model_copy(deep=True)
+            plan.version_name = req.version_name or plan.version_name
+            plan.timbre_mode = req.timbre_mode
+            if req.style_prompt:
+                plan.style_prompt = req.style_prompt
+            if req.ai_provider:
+                plan.ai_provider = req.ai_provider
+        elif req.timbre_mode in (TimbreMode.AI_AUTO, TimbreMode.AI_DRAFT_THEN_HUMAN):
+            ai_prov = self._resolve_remake_ai_provider(
+                req.ai_provider, manifest.config.review_policy.ai_provider
+            )
+            ni, stems = self._load_note_index_and_stems(manifest)
+            catalog = build_timbre_catalog(self.settings)
+            plan = await generate_ai_arrangement_plan(
+                settings=self.settings,
+                ai_store=self.ai_store,
+                ai_provider=ai_prov,
+                style_prompt=req.style_prompt or "现代差异化风格重制编曲",
+                note_index=ni,
+                stem_relpaths=stems,
+                catalog=catalog,
+                timbre_mode=req.timbre_mode,
+                output_format=manifest.config.remake.output_format,
+            )
+            if req.version_name and req.version_name != "新风格版本":
+                plan.version_name = req.version_name
+        else:
+            plan = self._build_default_plan(manifest)
+            plan.version_name = req.version_name
+            plan.timbre_mode = TimbreMode.MANUAL
+            plan.style_prompt = req.style_prompt
+
+        should_render = req.auto_render and not (
+            req.timbre_mode == TimbreMode.AI_DRAFT_THEN_HUMAN and req.arrangement_plan is None
+        )
+        vid = uuid.uuid4().hex[:10]
+        record = RemakeVersionRecord(
+            version_id=vid,
+            job_id=job_id,
+            version_name=plan.version_name,
+            timbre_mode=req.timbre_mode,
+            vocal_engine=plan.vocal_engine,
+            vocal_model_or_ref=plan.vocal_model_or_ref,
+            style_prompt=plan.style_prompt,
+            ai_provider=plan.ai_provider,
+            transpose_semitones=plan.transpose_semitones,
+            bpm_scale=plan.bpm_scale,
+            humanize_style=plan.humanize_style,
+            arrangement_plan=plan,
+            output_format=plan.output_format,
+            status=RemakeVersionStatus.RENDERING if should_render else RemakeVersionStatus.DRAFT,
+        )
+        self.repo.save_remake_version(record)
+
+        if should_render:
+            self._schedule_version_render(job_id, vid)
+        return record
+
+    async def update_and_render_remake_version(
+        self, job_id: str, version_id: str, req: UpdateRemakeVersionRequest
+    ) -> RemakeVersionRecord:
+        record = self.repo.get_remake_version(job_id, version_id)
+        if record is None:
+            raise PipelineError(ErrorCode.VERSION_NOT_FOUND, f"重制版本不存在: {version_id}")
+
+        plan = req.arrangement_plan.model_copy(deep=True)
+        if req.version_name:
+            plan.version_name = req.version_name
+            record.version_name = req.version_name
+        else:
+            record.version_name = plan.version_name
+
+        record.arrangement_plan = plan
+        record.vocal_engine = plan.vocal_engine
+        record.vocal_model_or_ref = plan.vocal_model_or_ref
+        record.style_prompt = plan.style_prompt
+        record.transpose_semitones = plan.transpose_semitones
+        record.bpm_scale = plan.bpm_scale
+        record.humanize_style = plan.humanize_style
+        record.output_format = plan.output_format
+        if req.trigger_render:
+            record.status = RemakeVersionStatus.RENDERING
+        self.repo.save_remake_version(record)
+
+        if req.trigger_render:
+            self._schedule_version_render(job_id, version_id)
+        return record
+
+    async def delete_remake_version(self, job_id: str, version_id: str) -> None:
+        manifest = self.repo.get(job_id)
+        if manifest is None:
+            raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
+        task_key = f"{job_id}:{version_id}"
+        running = self._version_tasks.pop(task_key, None)
+        if running and not running.done():
+            running.cancel()
+
+        deleted = self.repo.delete_remake_version(job_id, version_id)
+        if not deleted:
+            raise PipelineError(ErrorCode.VERSION_NOT_FOUND, f"重制版本不存在: {version_id}")
+
+        if manifest.active_remake_version_id == version_id:
+            remaining = [
+                v
+                for v in self.repo.list_remake_versions(job_id)
+                if v.status == RemakeVersionStatus.COMPLETED
+            ]
+            if remaining:
+                manifest.active_remake_version_id = remaining[0].version_id
+                manifest.remake_output_relpath = remaining[0].output_relpath
+                manifest.remake_plan = remaining[0].arrangement_plan
+            else:
+                manifest.active_remake_version_id = None
+                manifest.remake_output_relpath = None
+            self.repo.save(manifest)
 
     def get_review_package(self, job_id: str) -> ReviewPackage:
         manifest = self.repo.get(job_id)
@@ -500,7 +909,6 @@ class PipelineOrchestrator:
                 f"第 {manifest.retry_round} 轮校验包尚未生成",
             )
         pkg = ReviewPackage.model_validate(json.loads(pkg_path.read_text(encoding="utf-8")))
-        # Attach latest AI report for current round if present
         matching = [r for r in manifest.ai_reports if r.round == manifest.retry_round]
         if matching:
             pkg.ai_report = matching[-1]
@@ -558,7 +966,6 @@ class PipelineOrchestrator:
             self._schedule(job_id, start_stage=4)
             return manifest
 
-        # PASS -> finalize stage 5 and launch stage 6 & 7
         s5 = manifest.stages["5"]
         s5.status = "done"
         s5.finished_at = utc_now_iso()
@@ -566,48 +973,145 @@ class PipelineOrchestrator:
         s5.metrics["verdict"] = ReviewVerdict.PASS.value
         s5.metrics["approved_by"] = "human"
         manifest.progress = 80.0
-        await self._emit(manifest, "stage_done", "人工终审已签发 PASS，正在启动导出与重制")
+        await self._emit(manifest, "stage_done", "人工终审已签发 PASS，正在启动导出与风格化重制")
         self._schedule(job_id, start_stage=6)
         return manifest
 
-    async def trigger_remake_override(
-        self, job_id: str, override: RemakeOverrideRequest
+    @staticmethod
+    def _merge_track_timbres(manifest: JobManifest, overrides: list[TrackOverride]) -> None:
+        for ov in overrides:
+            key = ov.track_id.lower()
+            existing = manifest.track_timbres.get(key)
+            if existing is None:
+                manifest.track_timbres[key] = ov.model_copy(update={"track_id": key})
+            else:
+                merged_data = existing.model_dump()
+                for field_name, val in ov.model_dump(exclude_none=True).items():
+                    merged_data[field_name] = val
+                merged_data["track_id"] = key
+                manifest.track_timbres[key] = TrackOverride.model_validate(merged_data)
+
+    async def update_track_timbres(
+        self, job_id: str, req: TrackTimbreUpdateRequest
     ) -> JobManifest:
+        """Persist default per-track timbre selections and sync exported Stage 6 MIDI."""
         manifest = self.repo.get(job_id)
         if manifest is None:
             raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
-        if manifest.status not in (JobStatus.COMPLETED, JobStatus.FAILED):
+        s4_done = manifest.stages.get("4") is not None and manifest.stages["4"].status == "done"
+        if not s4_done and manifest.status not in (
+            JobStatus.REVIEW_HUMAN_PENDING,
+            JobStatus.COMPLETED,
+        ):
             raise PipelineError(
-                ErrorCode.INVALID_STATE, f"任务当前处于 {manifest.status.value}，无法触发重混"
+                ErrorCode.INVALID_STATE,
+                "阶段 4 尚未完成，暂不支持保存分轨音色配置",
             )
+
+        self._merge_track_timbres(manifest, req.tracks)
+        if manifest.remake_plan is not None and req.tracks:
+            manifest.remake_plan = RemakeRouter.apply_overrides(manifest.remake_plan, req.tracks)
 
         jdir = self.repo.job_dir(job_id)
-        plan = manifest.remake_plan
-        if plan is None:
-            # Build default plan from final note_index
-            ni_path = jdir / f"04_score_draft/round_{manifest.retry_round}/note_index.json"
-            if not ni_path.exists():
-                raise PipelineError(ErrorCode.INVALID_STATE, "缺少最终乐谱索引，无法构建重混计划")
-            note_index = NoteIndex.model_validate(json.loads(ni_path.read_text(encoding="utf-8")))
-            stems = manifest.stages["2"].artifacts
-            plan = RemakeRouter.build_plan(
-                config=manifest.config,
-                note_index=note_index,
-                stem_relpaths=stems,
-                available_synths=set(),
-            )
+        exported_midi = jdir / "06_exports/final_multitrack.mid"
+        if exported_midi.exists():
+            prog_map = {
+                tid: ov.gm_program
+                for tid, ov in manifest.track_timbres.items()
+                if ov.gm_program is not None
+            }
+            if prog_map:
+                await asyncio.to_thread(apply_gm_programs_to_midi, exported_midi, prog_map)
 
-        updated_plan = RemakeRouter.apply_overrides(plan, override)
-        remake_dir = jdir / "07_remake"
-        remake_dir.mkdir(parents=True, exist_ok=True)
-        (remake_dir / "remake_plan.json").write_text(
-            updated_plan.model_dump_json(indent=2), encoding="utf-8"
+        manifest.updated_at = utc_now_iso()
+        self.repo.save(manifest)
+        return manifest
+
+    async def preview_job_midi(
+        self, job_id: str, req: MidiPreviewRequest
+    ) -> AuditionResponse:
+        manifest = self.repo.get(job_id)
+        if manifest is None:
+            raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
+        try:
+            return await render_job_midi_preview(
+                self.settings,
+                self.runner,
+                job_id=job_id,
+                job_dir=self.repo.job_dir(job_id),
+                manifest=manifest,
+                req=req,
+            )
+        except FileNotFoundError as exc:
+            raise PipelineError(ErrorCode.INVALID_STATE, str(exc)) from exc
+        except ValueError as exc:
+            raise PipelineError(ErrorCode.INVALID_STATE, str(exc)) from exc
+        except Exception as exc:
+            raise PipelineError(ErrorCode.ENGINE_FAILED, f"风格试听渲染失败: {exc}") from exc
+
+    async def import_custom_vocal_wav(
+        self, job_id: str, *, filename: str, file_bytes: bytes
+    ) -> JobManifest:
+        """Import a user-recorded dry vocal WAV for RVC/Seed-VC conversion or manual_original mixing."""
+        manifest = self.repo.get(job_id)
+        if manifest is None:
+            raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {".wav", ".flac", ".mp3", ".ogg", ".m4a"}:
+            raise PipelineError(
+                ErrorCode.INVALID_AUDIO,
+                f"不支持的人声音频格式: {suffix}（请上传 .wav / .flac / .mp3）",
+            )
+        jdir = self.repo.job_dir(job_id)
+        custom_dir = jdir / "05_review/custom_vocals"
+        custom_dir.mkdir(parents=True, exist_ok=True)
+        raw_path = custom_dir / f"imported_vocals{suffix}"
+        raw_path.write_bytes(file_bytes)
+        norm_wav = custom_dir / "custom_vocals_44k.wav"
+
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg:
+            await self.runner.run(
+                [
+                    ffmpeg,
+                    "-y",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(raw_path),
+                    "-ar",
+                    "44100",
+                    "-ac",
+                    "2",
+                    "-c:a",
+                    "pcm_s24le",
+                    str(norm_wav),
+                ],
+                job_id=job_id,
+                log_path=jdir / "logs/import_custom_vocals.log",
+            )
+            final_path = norm_wav if norm_wav.exists() else raw_path
+        else:
+            final_path = raw_path
+
+        rel = final_path.relative_to(jdir).as_posix()
+        manifest.custom_vocal_relpath = rel
+        if manifest.remake_plan is not None:
+            for t in manifest.remake_plan.tracks:
+                if t.track_id.lower() == "vocals":
+                    t.source_stem_relpath = rel
+                    if t.route not in (TrackRoute.VOCAL_RVC, TrackRoute.VOCAL_SEED_VC):
+                        t.route = TrackRoute.MANUAL_ORIGINAL
+                        t.keep_original_stem = True
+                        t.reason = f"已注入自录干声 ({filename})"
+        manifest.updated_at = utc_now_iso()
+        self.repo.save(manifest)
+        await self._emit(
+            manifest,
+            "progress",
+            f"已上传自录干声（{filename}），后续换声或手动混入将使用该干声源",
         )
-        manifest.remake_plan = updated_plan
-        manifest.config.remake.enabled = True
-        manifest.status = JobStatus.REMAKING
-        await self._emit(manifest, "progress", "已应用分轨策略覆写，正在仅重跑阶段 7 混音")
-        self._schedule(job_id, start_stage=7, remake_only=True)
         return manifest
 
     async def cancel_job(self, job_id: str) -> JobManifest:
@@ -618,6 +1122,9 @@ class PipelineOrchestrator:
         task = self._tasks.get(job_id)
         if task and not task.done():
             task.cancel()
+        for k, vtask in list(self._version_tasks.items()):
+            if k.startswith(f"{job_id}:") and not vtask.done():
+                vtask.cancel()
         manifest.status = JobStatus.CANCELLED
         manifest.error_code = ErrorCode.JOB_CANCELLED.value
         manifest.error_message = "任务已被用户取消"
@@ -647,15 +1154,15 @@ class PipelineOrchestrator:
         title = Path(manifest.filename).stem or "Musica Score"
         stems_abs = {k: jdir / v for k, v in pkg.stem_relpaths.items()}
 
-        # If engraving profile changed and we have Stage 3 MIDIs, re-clean from raw MIDI
-        # so clean <-> detailed truly changes rhythmic granularity, then re-align lyrics!
         if req.engraving_profile and req.engraving_profile != ni.engraving_profile:
             new_prof = req.engraving_profile
             s3_artifacts = manifest.stages.get("3", StageRecord(stage=3, name="s3")).artifacts
             midi_files = {
                 k: jdir / v
                 for k, v in s3_artifacts.items()
-                if k not in ("transcription_metrics", "lyrics_asr") and v.endswith(".mid") and (jdir / v).exists()
+                if k not in ("transcription_metrics", "lyrics_asr")
+                and v.endswith(".mid")
+                and (jdir / v).exists()
             }
             if midi_files:
                 beat_rel = manifest.stages["1"].artifacts.get("beat_grid")
@@ -684,7 +1191,6 @@ class PipelineOrchestrator:
                 rebuilt_ni.key_fifths = ni.key_fifths
                 rebuilt_ni.key_mode = ni.key_mode
                 rebuilt_ni.chords = ni.chords
-                # Re-attach lyrics from aligned JSON or ASR + soft reference
                 aligned_json = round_dir / "lyrics_aligned.json"
                 if aligned_json.exists():
                     from musica.domain.lyrics import LyricToken
@@ -731,7 +1237,6 @@ class PipelineOrchestrator:
         )
 
     async def open_in_musescore(self, job_id: str) -> dict[str, str]:
-        """Generate clean .mscz from current draft and launch desktop MuseScore when available."""
         manifest = self.repo.get(job_id)
         if manifest is None:
             raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
@@ -750,7 +1255,6 @@ class PipelineOrchestrator:
         renders_dir.mkdir(parents=True, exist_ok=True)
         mscz_path = renders_dir / "score_draft.mscz"
 
-        # Convert MusicXML -> .mscz via headless MuseScore CLI first
         xvfb = shutil.which("xvfb-run")
         conv_cmd = [ms_bin, "-o", str(mscz_path), str(xml_path)]
         if xvfb:
@@ -764,7 +1268,6 @@ class PipelineOrchestrator:
         if not mscz_path.exists():
             raise PipelineError(ErrorCode.ENGINE_FAILED, "MuseScore 转换 .mscz 失败")
 
-        # Update review package mscz_relpath
         pkg_path = round_dir / "review_package.json"
         if pkg_path.exists():
             pkg = ReviewPackage.model_validate(json.loads(pkg_path.read_text(encoding="utf-8")))
@@ -799,7 +1302,6 @@ class PipelineOrchestrator:
     async def import_external_score(
         self, job_id: str, *, filename: str, file_bytes: bytes
     ) -> ReviewPackage:
-        """Import a MuseScore-edited .mscz or .musicxml/.xml/.mxl back into the job & re-engrave."""
         manifest = self.repo.get(job_id)
         if manifest is None:
             raise PipelineError(ErrorCode.INVALID_STATE, f"任务不存在: {job_id}")
@@ -917,7 +1419,6 @@ class PipelineOrchestrator:
             pkg.model_dump_json(indent=2), encoding="utf-8"
         )
 
-        # If job was already completed, refresh Stage 6 delivery exports cleanly
         if manifest.status == JobStatus.COMPLETED:
             s6_res = await self.registry.get_stage_adapter(6, self.settings).execute(
                 self._make_ctx(manifest)
@@ -948,7 +1449,6 @@ class PipelineOrchestrator:
         manifest.error_message = None
         if stage <= 4:
             manifest.retry_round = 0
-        # Clear stale warnings from retried stages so fixed runs don't display old failure banners
         for s_num in range(stage, 8):
             st_rec = manifest.stages.get(str(s_num))
             if st_rec is not None:
@@ -966,10 +1466,18 @@ class PipelineOrchestrator:
         return manifest
 
     async def wait_until_idle(self, job_id: str, timeout: float = 30.0) -> JobManifest:
-        """Helper used by tests to await current background task completion."""
+        """Await both main job task and any active background remake version tasks for job_id."""
         task = self._tasks.get(job_id)
         if task is not None:
             await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+        v_tasks = [
+            t for k, t in self._version_tasks.items() if k.startswith(f"{job_id}:") and not t.done()
+        ]
+        if v_tasks:
+            await asyncio.wait_for(
+                asyncio.gather(*(asyncio.shield(vt) for vt in v_tasks)),
+                timeout=timeout,
+            )
         manifest = self.repo.get(job_id)
         assert manifest is not None
         return manifest

@@ -1,0 +1,24 @@
+// CC0 1.0 - Soft Electric Pluck (SFZ v2 built-in wavetable oscillator)
+<global>
+ampeg_attack=0.004
+ampeg_decay=0.45
+ampeg_sustain=12
+ampeg_release=0.35
+fil_type=lpf_2p
+cutoff=2200
+resonance=1.8
+
+<group>
+sample=*triangle
+volume=-6
+<region>
+lokey=24
+hikey=108
+
+<group>
+sample=*square
+tune=1200
+volume=-18
+<region>
+lokey=24
+hikey=96

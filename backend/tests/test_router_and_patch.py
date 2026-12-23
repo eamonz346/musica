@@ -1,4 +1,4 @@
-"""Unit tests for Stage 5 XOR ReviewRouter, Stage 7 RemakeRouter, and deterministic ScorePatch."""
+"""Unit tests for Stage 5 XOR ReviewRouter, v2.0 Stage 7 RemakeRouter (zero confidence fallback), and ScorePatch."""
 
 from __future__ import annotations
 
@@ -7,13 +7,16 @@ from pydantic import ValidationError
 
 from musica.adapters.s4_theory import apply_score_patch
 from musica.domain.enums import (
+    HumanizeStyle,
     MaxRetryExhaustedAction,
+    ReverbPreset,
     ReviewPolicy,
     ReviewVerdict,
     SynthBackend,
     TrackRoute,
+    VocalEngine,
 )
-from musica.domain.models import JobConfig, RemakeOverrideRequest, TrackOverride
+from musica.domain.models import JobConfig, TrackOverride
 from musica.domain.patch import (
     AddNoteOp,
     DeleteNoteOp,
@@ -47,7 +50,6 @@ def test_review_policy_enforces_dual_ai_xor() -> None:
 
 
 def test_ai_verdict_max_retry_transitions() -> None:
-    # Single AI: round 0 FAIL with patch -> retry_patch
     r0 = ReviewRouter.evaluate_ai_verdict(
         policy=ReviewPolicy.AI_GEMINI_ONLY,
         verdict=ReviewVerdict.FAIL,
@@ -58,7 +60,6 @@ def test_ai_verdict_max_retry_transitions() -> None:
     )
     assert r0.next_action == "retry_patch"
 
-    # Single AI: round 2 FAIL -> max retry exhausted -> fallback_to_human
     r2_human = ReviewRouter.evaluate_ai_verdict(
         policy=ReviewPolicy.AI_GPT63A_ONLY,
         verdict=ReviewVerdict.FAIL,
@@ -70,7 +71,6 @@ def test_ai_verdict_max_retry_transitions() -> None:
     assert r2_human.next_action == "wait_human"
     assert r2_human.warning is not None
 
-    # Single AI: round 2 FAIL with FORCE_PASS_WITH_WARNING -> export with warning
     r2_force = ReviewRouter.evaluate_ai_verdict(
         policy=ReviewPolicy.AI_GEMINI_ONLY,
         verdict=ReviewVerdict.FAIL,
@@ -82,7 +82,6 @@ def test_ai_verdict_max_retry_transitions() -> None:
     assert r2_force.next_action == "export"
     assert r2_force.warning is not None
 
-    # 3-choose-2 (Gemini + Human): ALWAYS hands over to human workbench
     r_hybrid = ReviewRouter.evaluate_ai_verdict(
         policy=ReviewPolicy.GEMINI_THEN_HUMAN,
         verdict=ReviewVerdict.PASS,
@@ -103,16 +102,30 @@ def test_apply_score_patch_all_operations() -> None:
         key_mode="major",
         duration_sec=2.0,
         tracks=[
-            TrackIndexInfo(track_id="piano", name="Piano", gm_program=0, note_count=2, avg_confidence=0.9)
+            TrackIndexInfo(
+                track_id="piano", name="Piano", gm_program=0, note_count=2, avg_confidence=0.9
+            )
         ],
         notes=[
             NoteEntry(
-                note_id="piano_m1_n01", track_id="piano", measure=1, beat=0.0,
-                start_sec=0.0, duration_sec=0.5, pitch_midi=60, velocity=70,
+                note_id="piano_m1_n01",
+                track_id="piano",
+                measure=1,
+                beat=0.0,
+                start_sec=0.0,
+                duration_sec=0.5,
+                pitch_midi=60,
+                velocity=70,
             ),
             NoteEntry(
-                note_id="piano_m1_n02", track_id="piano", measure=1, beat=1.0,
-                start_sec=0.5, duration_sec=0.5, pitch_midi=64, velocity=72,
+                note_id="piano_m1_n02",
+                track_id="piano",
+                measure=1,
+                beat=1.0,
+                start_sec=0.5,
+                duration_sec=0.5,
+                pitch_midi=64,
+                velocity=72,
             ),
         ],
     )
@@ -142,17 +155,30 @@ def test_apply_score_patch_all_operations() -> None:
     assert ("bass", 48) in pitches
 
 
-def test_remake_router_and_overrides() -> None:
+def test_v2_remake_router_never_auto_fallbacks_instruments_and_supports_vc() -> None:
+    """v2.0: even avg_confidence=0.20 instrument tracks must resynthesize from score unless explicitly toggled."""
     cfg = JobConfig()
     ni = NoteIndex(
         round=0,
         bpm=120.0,
         duration_sec=4.0,
         tracks=[
-            TrackIndexInfo(track_id="vocals", name="Vocals", gm_program=52, note_count=4, avg_confidence=0.9),
-            TrackIndexInfo(track_id="piano", name="Piano", gm_program=0, note_count=8, avg_confidence=0.92),
-            TrackIndexInfo(track_id="synth_lead", name="Synth Lead", gm_program=80, note_count=6, avg_confidence=0.88),
-            TrackIndexInfo(track_id="other", name="Other", gm_program=48, note_count=3, avg_confidence=0.40),
+            TrackIndexInfo(
+                track_id="vocals", name="Vocals", gm_program=52, note_count=4, avg_confidence=0.9
+            ),
+            TrackIndexInfo(
+                track_id="piano", name="Piano", gm_program=0, note_count=8, avg_confidence=0.35
+            ),
+            TrackIndexInfo(
+                track_id="synth_lead",
+                name="Synth Lead",
+                gm_program=80,
+                note_count=6,
+                avg_confidence=0.25,
+            ),
+            TrackIndexInfo(
+                track_id="other", name="Other", gm_program=48, note_count=3, avg_confidence=0.20
+            ),
         ],
     )
     stems = {
@@ -165,27 +191,39 @@ def test_remake_router_and_overrides() -> None:
         note_index=ni,
         stem_relpaths=stems,
         available_synths={SynthBackend.SURGE_XT},
+        default_vc_ref="cc0_soprano_clear",
     )
     routes = {t.track_id: t.route for t in plan.tracks}
-    assert routes["vocals"] == TrackRoute.ORIGINAL_STEM_FALLBACK
+    assert routes["vocals"] == TrackRoute.VOCAL_SEED_VC
+    assert plan.vocal_engine == VocalEngine.SEED_VC
     assert routes["piano"] == TrackRoute.FLUIDSYNTH
     assert routes["synth_lead"] == TrackRoute.SYNTH_ENGINE
-    assert routes["other"] == TrackRoute.ORIGINAL_STEM_FALLBACK
+    assert routes["other"] == TrackRoute.FLUIDSYNTH  # NO auto fallback despite 0.20 confidence!
 
+    # Explicit manual keep_original_stem toggle + spatial pan/reverb/transpose override
     overridden = RemakeRouter.apply_overrides(
         plan,
-        RemakeOverrideRequest(
-            tracks=[
-                TrackOverride(
-                    track_id="piano",
-                    route=TrackRoute.ORIGINAL_STEM_FALLBACK,
-                    gain_db=-3.5,
-                    muted=True,
-                )
-            ]
-        ),
+        [
+            TrackOverride(
+                track_id="piano",
+                keep_original_stem=True,
+                gain_db=-2.5,
+                pan=-0.35,
+                reverb_preset=ReverbPreset.HALL,
+                reverb_mix=0.32,
+                muted=True,
+            )
+        ],
+        transpose_semitones=3,
+        bpm_scale=1.10,
+        humanize_style=HumanizeStyle.LOFI_SWING,
     )
+    assert overridden.transpose_semitones == 3
+    assert overridden.bpm_scale == 1.10
+    assert overridden.humanize_style == HumanizeStyle.LOFI_SWING
     piano_entry = next(t for t in overridden.tracks if t.track_id == "piano")
-    assert piano_entry.route == TrackRoute.ORIGINAL_STEM_FALLBACK
-    assert piano_entry.gain_db == -3.5
+    assert piano_entry.route == TrackRoute.MANUAL_ORIGINAL
+    assert piano_entry.keep_original_stem is True
+    assert piano_entry.pan == -0.35
+    assert piano_entry.reverb_preset == ReverbPreset.HALL
     assert piano_entry.muted is True
